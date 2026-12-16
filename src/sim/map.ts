@@ -13,7 +13,7 @@ export function noise(x:number,y:number,seed:number){
 }
 export function geography(w:World):Point[]{
  const s=w.seed, f=()=>random(w)*2-1
- const sites=[{x:55,y:46},{x:97,y:44},{x:81,y:64}]
+ const sites=[{x:55,y:46},{x:97,y:44},{x:81,y:63}]
  if(s!==8104)for(const p of sites){p.x+=Math.round(f()*6);p.y+=Math.round(f()*4)}
  const bumps=[[54,44,24,16],[91,35,27,17],[83,63,26,15],[41,64,16,10],[106,62,18,14],[63,25,20,13]]
  for(let j=0;j<20;j++)bumps.push([W/2+f()*60,H/2+f()*39,6+random(w)*11,4+random(w)*10])
@@ -27,17 +27,32 @@ export function geography(w:World):Point[]{
   const d=Math.min(...sites.map(p=>Math.hypot(p.x-x,p.y-y)))
   const outer=Math.min(x,y,W-x-1,H-y-1)<3
   const shore=field(bumps)+n(11,70)*.45+n(3,51)*.13
-  const boost=d<10?-.5:0
-  if(outer||d>10&&shore>1+boost){w.tiles[i]=SEA;continue}
+  const inlet=Math.min(
+   Math.hypot((x+dx-33)/11,(y+dy-44)/18),
+   Math.hypot((x+dx-121)/13,(y+dy-50)/22),
+   Math.hypot((x+dx-52)/15,(y+dy-75)/12))
+  if(outer||d>9&&(shore>1||inlet<1+n(5,73)*.16)){w.tiles[i]=SEA;continue}
   const riverX=71+Math.sin(y*.28+phase)*3+Math.sin(y*.54+1)*1.6-clamp(y-49,0,20)*.4
   const branch=53+Math.sin(x*.29+phase)*2.1+Math.cos(x*.6)*.86
-  if(d>7.5&&((y>=32&&Math.abs(x-riverX)<1.17+n(5,98)*.53+Math.max(0,y-58)*.07)
-   ||(x>=riverX&&Math.abs(y-branch)<1.04+n(6,87)*.42))){
+  if(d>7.5&&((y>=32&&Math.abs(x-riverX)<1.45+n(5,98)*.38+Math.max(0,y-52)*.122)
+   ||(x>=riverX&&Math.abs(y-branch)<1.26+n(6,87)*.32))){
     w.tiles[i]=RIVER;continue
   }
   const ridge=field(ridges)
-  w.tiles[i]=d<6.2?PLAIN:ridge<.83+n(4,8)*.38&&d>8||n(7,19)>.82&&d>9?PEAK:
-    n(6,91)+n(2.6,42)*.48+n(15,77)*.28>.16?FOREST:PLAIN
+  const floodplain=(y>34&&Math.abs(x-riverX)<5.4)||(x>riverX&&Math.abs(y-branch)<4.5)
+  w.tiles[i]=d<6.15+Math.max(0,n(4,3)*2.65)?PLAIN:!floodplain&&ridge<.65+n(4,8)*.28&&d>8?PEAK:
+    n(6,91)+n(2.6,42)*.48+n(15,77)*.28>.23?FOREST:PLAIN
+ }
+ // Nearby outcrops and groves let the founding towns supply their first buildings.
+ for(const p of sites){
+  for(const [type,dx] of [[PEAK,-1],[FOREST,1]]){
+   const near=(x:number,y:number)=>Math.hypot(x-p.x,y-p.y)
+   if(w.tiles.some((v,i)=>v===type&&near(i%W,Math.floor(i/W))<10))continue
+   for(let j=0;j<3;j++){
+    const i=cell(p.x+dx*(8+j%2),p.y+1+Math.floor(j/2))
+    if(w.tiles[i]===PLAIN)w.tiles[i]=type
+   }
+  }
  }
  return sites
 }

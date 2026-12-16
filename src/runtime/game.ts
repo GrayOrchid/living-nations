@@ -66,7 +66,7 @@ export class Game{
   }catch{this.message('Не удалось сохранить мир в этом браузере')}
  }
  replace(w:World){
-  this.world=w;this.paused=false;this.speed=1;this.show(null);this.view.camera.home()
+  this.world=w;this.paused=false;this.speed=1;this.show(null);this.view.camera.home(w.nations[0])
   void this.save('auto')
  }
  async restore(){
@@ -82,6 +82,7 @@ export class Game{
   }catch{this.message('Хранилище недоступно')}
   await this.view.start(canvas)
   const camera=this.view.camera
+  camera.home(this.world.nations[0])
   camera.bind(canvas,this.click,p=>this.view.hoverPoint=p)
   let before=performance.now(),acc=0,uiTime=0
   this.ready=true;this.update()

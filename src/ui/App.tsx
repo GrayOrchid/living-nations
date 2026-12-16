@@ -166,7 +166,7 @@ export function App({game:g}:{game:Game}){
   <Mini game={g}/>
   <div className="controls">
    <Btn label="Границы наций" cls="panel" on={g.view.bordersVisible} click={()=>{g.view.bordersVisible=!g.view.bordersVisible;g.update()}}><Layers/></Btn>
-   <Btn label="Общий вид" cls="panel" click={()=>{cam.home();g.update()}}><Scan/></Btn>
+   <Btn label="Общий вид" cls="panel" click={()=>{cam.home(w.nations[0]);g.update()}}><Scan/></Btn>
    <div className="zoom panel">
     <Btn label="Приблизить" click={()=>{cam.scale(1.25);g.update()}}><Plus/></Btn>
     <span>{Math.round(cam.zoom*100)}%</span>
@@ -177,7 +177,7 @@ export function App({game:g}:{game:Game}){
    {pic(tool,37)}<span>{name}</span>
   </Btn>)}</nav>
   {g.view.editing&&<Editor g={g}/>}
-  {g.panel&&<Side g={g}/>}
+  {g.panel&&<Side key={g.panel+String(g.view.selected?.type)+String(g.view.selected?.id)} g={g}/>}
   {g.toast&&<div className="toast panel" role="status">{g.toast}</div>}
   </>}
  </main>

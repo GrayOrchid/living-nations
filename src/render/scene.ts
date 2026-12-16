@@ -1,6 +1,6 @@
 import {Application,Container,Sprite,Texture,TextureSource} from 'pixi.js'
 import {type World,type Selection,type Point,cell,inside,pos,distance,W,H,water} from '../sim/model'
-import {baseMap,decor,boundaries,T,px} from './terrain'
+import {baseMap,decor,boundaries,T,px,type raster} from './terrain'
 import {buildingArt,sails,villager} from './art'
 import {box,surface,rng} from './pixel'
 import {Camera} from './camera'
@@ -28,9 +28,13 @@ export class Scene{
  camera=new Camera()
  private stage=new Container()
  private ground=new Sprite()
+ private worker?:Worker
+ private requestId=0
+ private busy=false
  private trees=new Sprite()
  private borders=new Sprite()
  private actors=new Container()
+ private rotors=new Map<number,Sprite>()
  private objects=new Map<number,Sprite>()
  private art=new Map<string,Texture>()
  private effects=new Container()
@@ -59,11 +63,31 @@ export class Scene{
   this.marker.texture=this.hover.texture=texture(cursor())
   this.marker.anchor.set(.5);this.hover.anchor.set(.5)
   this.hover.alpha=.78
+  if(typeof Worker!=='undefined'){
+   this.worker=new Worker(new URL('./terrain.worker.ts',import.meta.url),{type:'module'})
+   this.worker.onmessage=({data}:{data:{id:number;map:ReturnType<typeof raster>}})=>{
+    this.busy=false
+    if(!this.world)return
+    if(data.id!==this.requestId){this.sendTerrain(this.world);return}
+    replace(this.ground,texture(baseMap(this.world,data.map)))
+   }
+   this.worker.onerror=()=>{
+    this.worker?.terminate();this.worker=undefined;this.busy=false
+    if(this.world)replace(this.ground,texture(baseMap(this.world)))
+   }
+  }
   this.camera.home()
   addEventListener('resize',()=>{this.camera.resize();this.app.renderer.resize(innerWidth,innerHeight)})
  }
- repaint(w:World){
-  replace(this.ground,texture(baseMap(w)))
+ private sendTerrain(w:World){
+  if(this.busy||!this.worker)return
+  this.busy=true
+  this.worker.postMessage({id:this.requestId,tiles:w.tiles,seed:w.seed})
+ }
+ repaint(w:World,initial=false){
+  this.requestId++
+  if(initial||!this.worker)replace(this.ground,texture(baseMap(w)))
+  else this.sendTerrain(w)
   this.effects.removeChildren().forEach(s=>s.destroy())
   this.wave=[]
   const r=rng(w.seed)
@@ -77,9 +101,9 @@ export class Scene{
  }
  private refresh(w:World){
   if(this.world!==w){
-   this.world=w;this.repaint(w)
+   this.world=w;this.repaint(w,true)
    this.actors.removeChildren().forEach(s=>s.destroy())
-   this.objects.clear()
+   this.objects.clear();this.rotors.clear()
   }
   this.revision=w.revision
   replace(this.trees,texture(decor(w)));replace(this.borders,texture(boundaries(w)))
@@ -91,7 +115,7 @@ export class Scene{
    this.actors.addChild(s);this.objects.set(b.id,s)
    if(b.kind==='mill'){
     const rotor=new Sprite()
-    rotor.anchor.set(.5);rotor.position.set(0,-15);s.addChild(rotor)
+    rotor.anchor.set(.5);rotor.position.set(s.x,s.y-15);rotor.zIndex=s.zIndex+.01;this.actors.addChild(rotor);this.rotors.set(b.id,rotor)
    }
   }
  }
@@ -109,7 +133,7 @@ export class Scene{
   }
   for(const b of w.buildings)if(b.kind==='mill'){
    const f=Math.floor(tm/120)%16
-   ;(this.objects.get(b.id)!.children[0] as Sprite).texture=this.cached('rotor'+f,()=>sails(f))
+   this.rotors.get(b.id)!.texture=this.cached('rotor'+f,()=>sails(f))
   }
   const visible=new Set<number>()
   for(const a of w.people){
@@ -151,7 +175,7 @@ export class Scene{
    const el=document.getElementById('tag'+n.id)
    if(!el)continue
    const p=cam.screen(n)
-   const y=p.y-cam.size*4.6
+   const y=p.y-cam.size*5.2
    const show=this.labels&&!this.editing&&p.x>-80&&p.x<cam.width+80&&y>0&&y<cam.height+60
    el.style.visibility=show?'visible':'hidden'
    if(show)el.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(y)+'px) translate(-50%,-100%)'

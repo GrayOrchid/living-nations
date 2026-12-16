@@ -19,6 +19,6 @@ self.addEventListener('fetch',event=>{
  const req=event.request
  if(req.method!=='GET'||!req.url.startsWith(self.registration.scope))return
  const target=req.mode==='navigate'?'index.html':req
- event.respondWith(caches.open(version).then(cache=>cache.match(target)).then(hit=>hit||fetch(req)))
+ event.respondWith(caches.open(version).then(cache=>cache.match(target,{ignoreVary:true})).then(hit=>hit||fetch(req)))
 })
 `)

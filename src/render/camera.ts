@@ -6,7 +6,11 @@ export class Camera{
  get size(){return this.base*this.zoom}
  resize(){this.width=innerWidth;this.height=innerHeight;this.focus(this)}
  focus(p:Point){this.x=clamp(p.x,0,W-1);this.y=clamp(p.y,0,H-1)}
- home(){this.zoom=1;this.focus(this.width<700?{x:55,y:46}:{x:W/2,y:H/2})}
+ home(center:Point={x:55,y:46}){
+  const compact=this.width<700||this.height<=560
+  this.zoom=compact?(this.width<this.height?1.55:1.18):1
+  this.focus(compact?center:{x:W/2,y:H/2})
+ }
  at(x:number,y:number){return {x:this.x+(x-this.width/2)/this.size,y:this.y+(y-this.height/2)/this.size}}
  screen(p:Point){return {x:(p.x-this.x)*this.size+this.width/2,y:(p.y-this.y)*this.size+this.height/2}}
  pan(dx:number,dy:number){this.focus({x:this.x-dx/this.size,y:this.y-dy/this.size})}

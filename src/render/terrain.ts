@@ -16,8 +16,9 @@ function distanceField(mask:Uint8Array,target:number){
  d[i]=Math.min(d[i],d[i+1]+3,d[i+width]+3,d[i+width+1]+4,d[i+width-1]+4)
  return d
 }
-export function baseMap(w:World){
- const c=surface(width,height),r=rng(w.seed)
+export type TerrainData=Pick<World,"tiles"|"seed">
+export function raster(w:TerrainData){
+ const r=rng(w.seed)
  const mask=new Uint8Array(width*height)
  const ground=w.tiles.map(t=>water(t)?0:1)
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -27,7 +28,7 @@ export function baseMap(w:World){
   mask[x+y*width]=value>.5+Math.sin(x*.71+y*.38)*.06+Math.sin(y*.97-x*.42)*.045?1:0
  }
  const ocean=distanceField(mask,1),beach=distanceField(mask,0)
- const data=c.createImageData(width,height),out=new Uint32Array(data.data.buffer)
+ const out=new Uint32Array(width*height)
  const palette=['#1768ac','#187abe','#188cce','#1e9eda','#25b5de','#3ecddd','#70e2dd','#c5f8e9','#ffeda9','#efd281','#cb9558','#976340','#88c849','#91cf50','#9ed652','#acdb5d','#7cbe42','#71b640','#aedc5c'].map(s=>{
  const u=parseInt(s.slice(1),16)
  return 0xff000000+(u>>16)+(u&0xff00)+((u&255)<<16)
@@ -54,7 +55,12 @@ export function baseMap(w:World){
   }
   out[i]=palette[k]
  }
- c.putImageData(data,0,0)
+ return {pixels:out.buffer,beach,ocean}
+}
+export function baseMap(w:TerrainData,data=raster(w)){
+ const c=surface(width,height),r=rng(w.seed+819)
+ const {pixels,beach,ocean}=data
+ c.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0)
  for(let j=0;j<32000;j++){
   const x=Math.floor(r()*width),y=Math.floor(r()*height),i=x+y*width
   if(beach[i]>26){
@@ -124,6 +130,10 @@ export function decor(w:World){
    }else if(!peaks.has(i))rock(c,a,b,3+Math.floor(r()*4))
   }else if(tile===FOREST){
    oval(c,'#427e3a58',a,b,9,4)
+   if(water(w.tiles[i-W])||water(w.tiles[i-W*2])){
+    if(r()<.7)oak(c,a,b+4,seed,.59)
+    continue
+   }
    const deciduous=noise(x/7,y/7,w.seed+61)+r()*.33>.85
    if(r()<.88)(deciduous?oak:pine)(c,a,b+3,seed,.8+r()*.52)
    else rock(c,a,b+3,2)
