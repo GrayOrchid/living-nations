@@ -1,0 +1,121 @@
+import {type Kind} from '../sim/model'
+import {surface,box,oval,line,poly,shade,shadow,rng,type Ctx} from './pixel'
+const ink='#362c31',wood='#754229',light='#ffd297'
+function windowAt(c:Ctx,x:number,y:number){
+ box(c,wood,x-1,y-1,5,6)
+ box(c,'#374759',x,y,3,4)
+ box(c,'#b4eaff',x,y,2,2)
+ box(c,'#ffe19f',x-1,y+4,5)
+}
+export function flag(c:Ctx,x:number,y:number,col:string,w=10,h=7){
+ box(c,ink,x,y,2,h*2+3);box(c,light,x,y,1,h*2+2)
+ box(c,'#ffe184',x-1,y-1,3,2)
+ for(let i=0;i<w;i++){
+  const a=i<w*.45?0:1
+  box(c,shade(col,.52),x+1+i,y+1+a,1,h+1)
+  box(c,i===Math.floor(w*.5)?shade(col,.79):col,x+1+i,y+1+a,1,h-1)
+  box(c,shade(col,1.35),x+1+i,y+1+a)
+ }
+}
+function home(c:Ctx,x:number,y:number,col:string,w:number,h:number){
+ const roof=shade(col,.79),dark=shade(col,.47)
+ box(c,ink,x-1,y-h,w+2,h+2)
+ box(c,'#ae693f',x,y-h,w,h)
+ box(c,'#f9d79c',x+1,y-h,w-3,h-2)
+ box(c,'#e4ad70',x+1,y-3,w-3,2)
+ box(c,'#865334',x,y-h,1,h);box(c,'#865334',x+w-3,y-h,1,h)
+ box(c,wood,x+Math.floor(w/2)-2,y-6,5,7)
+ box(c,ink,x+Math.floor(w/2)-1,y-5,3,6)
+ box(c,'#cf8347',x+Math.floor(w/2)-1,y-5,2,6)
+ box(c,'#ebc990',x+Math.floor(w/2)-3,y+1,7)
+ if(w>=15){windowAt(c,x+2,y-6);windowAt(c,x+w-6,y-6)}
+ const t=y-h-7
+ box(c,ink,x+w-6,t-2,4,8);box(c,'#b8643b',x+w-5,t-1,2,7)
+ box(c,ink,x+w-7,t-3,6,2);box(c,'#fbbe80',x+w-6,t-3,4)
+ for(let j=0;j<10;j++){
+  const a=x+3-Math.floor(j*.62),width=w-6+2*Math.floor(j*.62)
+  box(c,ink,a-1,t+j,width+2,2)
+  box(c,j===0?dark:j===9?dark:j%3===0?roof:col,a,t+j,width)
+  if(j>0&&j<9){
+   for(let k=0;k<width-3;k+=4)box(c,(j+k)%3?shade(col,1.19):roof,a+k+(j%2),t+j,2)
+   box(c,dark,a+width-2,t+j,2)
+   box(c,shade(col,1.38),a,t+j)
+  }
+ }
+ if(w>16){
+  const u=x+6
+  poly(c,wood,u-5,y-h+3,u,y-h-3,u+5,y-h+3)
+  poly(c,'#f8cb86',u-4,y-h+3,u,y-h-1,u+4,y-h+3)
+  line(c,ink,u-5,y-h+2,u,y-h-4);line(c,ink,u,y-h-4,u+5,y-h+2)
+  box(c,'#553c31',u-1,y-h,3,3)
+ }
+}
+export function buildingArt(kind:Kind,col:string){
+ const c=surface(48,48),x=24,y=39
+ oval(c,shadow,x+2,y,kind==='hall'?19:13,4)
+ if(kind==='farm'){
+  const r=rng(87)
+  box(c,wood,9,20,30,21)
+  box(c,'#a86431',10,21,28,19)
+  for(let i=0;i<5;i++){
+   for(let j=0;j<27;j++){
+    const u=11+j,v=22+i*4
+    box(c,r()<.5?'#d88727':'#e69b24',u,v-1,1,3)
+    box(c,r()<.5?'#ffe046':'#fbc22c',u,v-2,1,2)
+    if(r()<.4)box(c,'#fff78b',u,v-3,1,2)
+   }
+  }
+  for(const u of [8,37]){
+   box(c,wood,u,18,2,23)
+   for(let i=0;i<4;i++){box(c,ink,u,16+i*7,3,5);box(c,'#d78445',u,16+i*7,2,4);box(c,light,u,16+i*7,2)}
+  }
+  box(c,wood,9,39,30,2);box(c,light,9,39,29)
+ }else if(kind==='mill'){
+  poly(c,ink,15,y,20,13,28,13,33,y)
+  poly(c,'#d59959',16,y,21,13,27,13,32,y)
+  poly(c,'#ffecbe',16,y,21,13,25,13,27,y)
+  box(c,wood,16,29,16,2)
+  box(c,ink,21,33,5,7);box(c,wood,22,34,3,6)
+  poly(c,ink,15,20,24,8,33,20)
+  poly(c,col,16,19,24,10,31,19)
+ }else if(kind==='hall'){
+  home(c,8,y-2,col,32,12)
+  home(c,15,y,col,18,16)
+  flag(c,23,3,col,13,8)
+ }else if(kind==='school'){
+  home(c,10,y,col,28,13)
+  windowAt(c,16,y-10);windowAt(c,28,y-10)
+ }else home(c,14,y,col,20,10)
+ return c.canvas
+}
+export function sails(frame:number){
+ const c=surface(40,40)
+ for(let i=0;i<4;i++){
+  const a=Math.PI*(i/2+frame/32+.08),dx=Math.sin(a),dy=Math.cos(a)
+  for(let j=2;j<18;j++){
+   const x=20+dx*j,y=20+dy*j
+   line(c,ink,x,y,x+dy*4,y-dx*4,2)
+   if(j>5)line(c,j%4===0?'#d69856':'#ffedbc',x+dy,y-dx,x+dy*4,y-dx*4)
+   box(c,wood,x,y)
+  }
+ }
+ oval(c,ink,20,20,3,3);oval(c,light,20,19,1,1)
+ return c.canvas
+}
+export function villager(col:string,variant:number,frame:number){
+ const c=surface(14,18),hair=['#603721','#d88434','#49342b','#9c4929'][variant%4]
+ oval(c,shadow,7,16,5,1)
+ box(c,ink,4,9,6,5)
+ box(c,ink,4,14,2,frame===1?1:3)
+ box(c,ink,8,14,2,frame===2?1:3)
+ box(c,col,5,9,4,4);box(c,shade(col,1.38),5,9,2,3)
+ box(c,ink,3,9,2,4);box(c,'#ffb776',3,10,1,2)
+ box(c,ink,9,9,2,4);box(c,'#ffb776',10,10,1,2)
+ box(c,ink,3,3,8,6);box(c,ink,4,2,6,8)
+ box(c,'#f6a96c',4,4,6,5);box(c,'#ffd497',5,5,5,3)
+ box(c,ink,6,6,1,2);box(c,ink,9,6,1,2)
+ box(c,hair,4,3,6,2);box(c,hair,4,5,1,2)
+ box(c,shade(hair,1.4),5,3,3)
+ if(variant%4===1){box(c,ink,1,3,12,2);box(c,'#f4b73e',2,3,10);box(c,'#f9d35b',4,1,6,2)}
+ return c.canvas
+}
