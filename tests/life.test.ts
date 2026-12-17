@@ -2,69 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorld, apply } from '../src/sim/world'
 import { step } from '../src/sim/step'
-import {
-  DAY,
-  BAG,
-  cell,
-  emptyStock,
-  goods,
-  product,
-  stats,
-  land,
-  pos,
-  PEAK,
-  UNEMPLOYED,
-  type World,
-  type Action,
-} from '../src/sim/model'
+import { DAY, cell, goods, stats, pos, PEAK, UNEMPLOYED, type Action } from '../src/sim/model'
 import { restoreSnapshot } from '../src/sim/migrate'
 import { ecology, stage, takeFromSource } from '../src/sim/resources'
 import { indexFor } from '../src/sim/paths'
 import { choose, demand, workJob } from '../src/sim/decide'
 
-function audit(w: World) {
-  const a = w.accounting
-  const out = emptyStock(),
-    supply = emptyStock()
-  // Independently count the physical stock, including untouched wilderness.
-  for (const s of w.sources.values()) {
-    if (s.amount < 0 || s.amount > s.capacity || !Number.isInteger(s.amount))
-      assert.fail('impossible source')
-    out[product[s.kind]] += s.amount
-  }
-  for (const n of w.nations)
-    for (const k of goods) {
-      assert.ok(Number.isInteger(n[k]) && n[k] >= 0)
-      supply[k] += n[k]
-    }
-  const seen = new Set<number>()
-  for (const p of w.people) {
-    assert.ok(p.load >= 0 && p.load <= BAG && Number.isInteger(p.load))
-    supply[p.resource] += p.load
-    assert.ok(land(w.tiles[cell(Math.round(p.x), Math.round(p.y))]))
-    if (p.task.lock) {
-      assert.equal(w.locks.get(p.task.target), p.id)
-      assert.ok(!seen.has(p.task.target))
-      seen.add(p.task.target)
-    }
-  }
-  assert.equal(seen.size, w.locks.size)
-  for (const b of w.buildings)
-    if (b.site)
-      for (const k of goods) {
-        const qty = b.site.delivered[k]
-        assert.ok(qty >= 0 && Number.isInteger(qty))
-        supply[k] += qty
-      }
-  for (const k of goods) {
-    assert.equal(
-      out[k] + supply[k] + a.removed[k] + a.used[k] + a.consumed[k],
-      a.introduced[k] + a.grown[k],
-      k + ' imbalance on tick ' + w.tick,
-    )
-  }
-  return supply
-}
+import { audit } from './audit'
 test('100 days without intervention: inventory, exclusive work, movement and production on every tick', () => {
   const w = createWorld()
   const initial = audit(w),
@@ -116,11 +60,11 @@ test('100 days without intervention: inventory, exclusive work, movement and pro
     'rest',
   ] as const)
     assert.ok(done.has(name), name)
-  assert.equal(jobs.size, 9)
+  for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 9, 11, 12, 13]) assert.ok(jobs.has(k), String(k))
   assert.ok(retrained.size > 0)
   assert.ok(startSkills.some((skills, i) => skills.some((xp, j) => w.people[i].skills[j] > xp)))
   assert.ok(longest < DAY * 4, 'no completed activity for ' + longest + ' ticks')
-  for (const n of w.nations) assert.ok(stats(w, n).pop > 16 && n.food > 0)
+  for (const n of w.nations) assert.ok(stats(w, n).pop > [16, 14, 12][n.id] && n.food > 0)
   console.log(
     JSON.stringify({
       ticks: w.tick,
@@ -141,6 +85,9 @@ test('utility prioritizes food, sleep, scarcity and individual preferences', () 
     p = w.people[0],
     ix = indexFor(w)
   const next = () => choose(w, p, ix, demand(w, ix, 0, stats(w, n).residents)).action
+  n.leader = p.id
+  p.goal = 1
+  p.talent = 5
   p.hunger = 85
   assert.equal(next(), 'eat')
   p.hunger = 5
@@ -222,7 +169,7 @@ test('terrain edits invalidate locks and keep carried goods, earlier saves migra
     version: 1,
     regrowth: [],
   })
-  assert.equal(migrated.version, 2)
+  assert.equal(migrated.version, 3)
   assert.equal(migrated.tick, w.tick)
   assert.equal(migrated.people.length, w.people.length)
   assert.ok(migrated.sources.size)

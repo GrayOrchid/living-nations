@@ -19,7 +19,10 @@ test.describe('desktop', () => {
     await p.locator('.side .link').last().click()
     await expect(p.locator('.side')).toContainText('Голод')
     await expect(p.locator('.assignment')).toContainText('Текущая задача')
-    await expect(p.locator('.skill')).toHaveCount(9)
+    await expect(p.getByRole('tab')).toHaveCount(10)
+    await p.getByRole('tab', { name: 'Навыки' }).click()
+    await expect(p.locator('.skill')).toHaveCount(12)
+    await p.getByRole('tab', { name: 'Инвентарь' }).click()
     await expect(p.locator('.cargo')).toContainText('/ 8')
     await click('Закрыть')
     await click('Жители')
@@ -91,7 +94,7 @@ test.describe('desktop', () => {
         }
       })
     })
-    expect(data[0]).toBe(2)
+    expect(data[0]).toBe(3)
     expect(data[1]).toBeGreaterThan(100)
     expect(data[2]).toBeGreaterThan(0)
     expect(data[3]).toBeGreaterThan(0)
@@ -118,6 +121,51 @@ test.describe('touch', () => {
     hasTouch: true,
     isMobile: true,
     deviceScaleFactor: 2,
+  })
+  test('resident tabs, name, bookmark, camera tracking and saved preferences', async ({
+    page: p,
+  }) => {
+    const tap = (name: string) => button(p, name).tap()
+    await tap('Пауза')
+    await p.locator('#tag0').tap()
+    await p.locator('.side .link').last().tap()
+    await tap('Переименовать')
+    await p.getByLabel('Новое имя').fill('Лина Роща')
+    await tap('Применить имя')
+    await tap('В избранное')
+    for (const name of [
+      'Обзор',
+      'Характер',
+      'Потребности',
+      'Здоровье',
+      'Навыки',
+      'Семья',
+      'Отношения',
+      'Воспоминания',
+      'Биография',
+      'Инвентарь',
+    ]) {
+      await p.getByRole('tab', { name, exact: true }).tap()
+      await expect(p.getByRole('tabpanel', { name, exact: true })).toBeVisible()
+      expect(await p.locator('.side').evaluate((s) => s.scrollWidth <= s.clientWidth)).toBe(true)
+    }
+    await tap('Следовать')
+    await expect(p.locator('.following')).toContainText('Лина Роща')
+    await tap('×50')
+    await expect(p.locator('.date')).not.toContainText('День 1', { timeout: 10000 })
+    await tap('Перестать следовать')
+    await tap('Пауза')
+    await tap('Сохранить')
+    await expect(p.getByRole('status')).toContainText('Мир сохранён')
+    await tap('Настройки')
+    await tap('Загрузить мир')
+    await tap('Загрузить')
+    await expect(p.getByRole('status')).toContainText('Мир загружен')
+    await tap('Нации')
+    await p.locator('.relative').first().tap()
+    await expect(p.locator('.person-title')).toContainText('Лина Роща')
+    await p.getByRole('tab', { name: 'Биография' }).tap()
+    await expect(p.getByRole('tabpanel')).toContainText('Смена имени')
   })
   test('tap, drag, pinch, landscape and narrow viewports', async ({ page: p, context }) => {
     await button(p, 'Пауза').tap()

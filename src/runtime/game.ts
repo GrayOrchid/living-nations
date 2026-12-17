@@ -1,3 +1,4 @@
+import { directory } from '../sim/life'
 import { STEP, type Kind, type Point, type Command, type Selection, type World } from '../sim/model'
 import { apply, createWorld } from '../sim/world'
 import { step } from '../sim/step'
@@ -8,6 +9,8 @@ export type Panel = 'menu' | 'nations' | 'events' | 'selection' | 'new' | 'help'
 export class Game {
   world = createWorld()
   view = new Scene()
+  cardTab = 0
+  followId = 0
   speed = 1
   paused = false
   tool: Tool = 'inspect'
@@ -41,12 +44,23 @@ export class Game {
       this.update()
     }, 2600)
   }
-  select(sel: Selection | null) {
+  follow(id: number) {
+    this.show(null)
+    this.followId = id
+    this.view.selected = { type: 'person', id }
+    this.view.camera.zoom = 2.7
+    this.update()
+  }
+  select(sel: Selection | null, tab = 0) {
+    this.followId = 0
+    if (this.tool === 'nations') this.tool = 'inspect'
+    this.cardTab = tab
     this.view.selected = sel
     this.panel = sel ? 'selection' : null
     this.update()
   }
   setTool(tool: Tool) {
+    this.followId = 0
     this.tool = tool
     this.panel = tool === 'nations' ? 'nations' : null
     this.view.selected = null
@@ -139,7 +153,14 @@ export class Game {
     await this.view.start(canvas)
     const camera = this.view.camera
     camera.home(this.world.nations[0])
-    camera.bind(canvas, this.click, (p) => (this.view.hoverPoint = p))
+    camera.bind(
+      canvas,
+      this.click,
+      (p) => (this.view.hoverPoint = p),
+      () => {
+        this.followId = 0
+      },
+    )
     let before = performance.now(),
       acc = 0,
       uiTime = 0
@@ -185,7 +206,13 @@ export class Game {
         step(this.world)
         acc -= STEP
       }
-      this.view.draw(this.world, elapsed)
+      if (this.followId) {
+        const person = directory(this.world).active.get(this.followId)
+        if (!person) this.select({ type: 'person', id: this.followId })
+        else if (keys.size) this.followId = 0
+        else camera.focus(person)
+      }
+      this.view.draw(this.world, Math.min(elapsed, delta * 3))
       if (now - uiTime > 160) {
         uiTime = now
         this.update()

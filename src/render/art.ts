@@ -104,6 +104,16 @@ export function buildingArt(kind: Kind, col: string) {
     home(c, 8, y - 2, col, 32, 12)
     home(c, 15, y, col, 18, 16)
     flag(c, 23, 3, col, 13, 8)
+  } else if (kind === 'clinic') {
+    home(c, 9, y, '#2ca390', 30, 14)
+    windowAt(c, 13, 28)
+    windowAt(c, 31, 28)
+    box(c, ink, 18, 16, 12, 10)
+    box(c, '#f8eab9', 19, 17, 10, 8)
+    box(c, '#379b69', 23, 20, 2, 4)
+    box(c, '#37a55f', 21, 19, 3, 2)
+    box(c, '#267544', 25, 18, 2, 3)
+    box(c, col, 12, 36, 4, 2)
   } else if (kind === 'school') {
     home(c, 10, y, col, 28, 13)
     windowAt(c, 16, y - 10)
@@ -130,9 +140,11 @@ export function sails(frame: number) {
   oval(c, light, 20, 19, 1, 1)
   return c.canvas
 }
-export function villager(col: string, variant: number, frame: number) {
+export function villager(col: string, variant: number, frame: number, skin = 0, age = 3) {
   const c = surface(14, 18),
-    hair = ['#603721', '#d88434', '#49342b', '#9c4929'][variant % 4]
+    tone = ['#f6a96c', '#bc774f', '#874731'][skin],
+    shine = ['#ffd497', '#e9a363', '#b86e4e'][skin],
+    hair = age === 4 ? '#cdd3cb' : ['#603721', '#d88434', '#49342b', '#9c4929'][variant % 4]
   oval(c, shadow, 7, 16, 5, 1)
   box(c, ink, 4, 9, 6, 5)
   box(c, ink, 4, 14, 2, frame === 1 ? 1 : 3)
@@ -140,19 +152,25 @@ export function villager(col: string, variant: number, frame: number) {
   box(c, col, 5, 9, 4, 4)
   box(c, shade(col, 1.38), 5, 9, 2, 3)
   box(c, ink, 3, 9, 2, 4)
-  box(c, '#ffb776', 3, 10, 1, 2)
+  box(c, shine, 3, 10, 1, 2)
   box(c, ink, 9, 9, 2, 4)
-  box(c, '#ffb776', 10, 10, 1, 2)
+  box(c, shine, 10, 10, 1, 2)
   box(c, ink, 3, 3, 8, 6)
   box(c, ink, 4, 2, 6, 8)
-  box(c, '#f6a96c', 4, 4, 6, 5)
-  box(c, '#ffd497', 5, 5, 5, 3)
+  box(c, tone, 4, 4, 6, 5)
+  box(c, shine, 5, 5, 5, 3)
   box(c, ink, 6, 6, 1, 2)
   box(c, ink, 9, 6, 1, 2)
   box(c, hair, 4, 3, 6, 2)
   box(c, hair, 4, 5, 1, 2)
   box(c, shade(hair, 1.4), 5, 3, 3)
-  if (variant % 4 === 1) {
+  if (age === 4) {
+    box(c, hair, 10, 5, 1, 3)
+    box(c, '#e1e4ce', 4, 8, 2, 1)
+  } else if (age < 2) {
+    box(c, hair, 6, 2, 2, 1)
+    box(c, '#ffb299', 5, 8, 1, 1)
+  } else if (variant % 4 === 1) {
     box(c, ink, 1, 3, 12, 2)
     box(c, '#f4b73e', 2, 3, 10)
     box(c, '#f9d35b', 4, 1, 6, 2)

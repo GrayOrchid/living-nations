@@ -1,50 +1,63 @@
-import { DAY, costOf, event, goods, pos, random, stats, type Nation, type World } from './model'
-import { available, construct, resident, spaced } from './world'
+import { considerMigration, tickTrips } from './migration'
+import { DAY, YEAR, costOf, goods, pos, random, type Nation, type World } from './model'
+import { available, construct, spaced } from './world'
 import { indexFor, type Index } from './paths'
 import { ecology } from './resources'
 import { tickResidents } from './execute'
+import { house, births, encounters } from './households'
+import { directory } from './life'
+import { dailyHealth } from './wellbeing'
+import { knowledge, lessons } from './vocations'
 
 function town(w: World, n: Nation, ix: Index) {
-  const { pop, residents, capacity, farms, schools, list } = stats(w, n)
-  if (!pop) return
-  const fed = residents.filter((a) => a.hunger < 65).length
-  const adults = residents.filter((a) => a.job !== 4).length
-  n.science += adults * (0.009 + 0.015 * schools)
-  n.culture += Math.min(fed, capacity) * (0.012 + 0.006 * schools)
-  const district = ix.districts[n.id]
-  const next = capacity <= pop + 1 ? 'house' : farms * 9 < pop ? 'farm' : null
-  if (next && !list.some((b) => b.site)) {
+  const people = directory(w).towns[n.id],
+    pop = people.length
+  if (!pop) {
+    knowledge(w, n, people)
+    return
+  }
+  const d = ix.districts[n.id],
+    capacity = d.houses.length * 4
+  for (const a of people) dailyHealth(w, a, n)
+  knowledge(w, n, people)
+  const fed = people.filter((a) => a.hunger < 65).length
+  n.culture += Math.min(fed, capacity) * (d.school >= 0 ? 0.018 : 0.012)
+  const next =
+    capacity <= pop + 2
+      ? 'house'
+      : d.fields.length * 9 < pop
+        ? 'farm'
+        : pop >= 8 && d.clinic < 0
+          ? 'clinic'
+          : pop >= 9 && d.school < 0
+            ? 'school'
+            : null
+  if (next && !d.sites.length) {
     const stock = available(w, n),
       cost = costOf(next)
     if (goods.every((k) => stock[k] >= cost[k])) {
-      const spots = district.open.filter(
-        (i) => !w.sources.has(i) && !w.locks.has(i) && spaced(w, pos(i)),
-      )
+      const spots = d.open.filter((i) => !w.sources.has(i) && !w.locks.has(i) && spaced(w, pos(i)))
       if (spots.length)
         construct(w, n, next, pos(spots[Math.floor(random(w) * Math.min(spots.length, 24))]))
     }
   }
-  if (
-    w.tick >= n.nextBirth &&
-    pop < capacity &&
-    n.food > pop * 2 &&
-    adults >= 2 &&
-    fed >= pop * 0.75
-  ) {
-    const a = resident(w, n, n, true)
-    n.nextBirth = w.tick + DAY * (3 + Math.floor(random(w) * 4))
-    event(w, n, 'Рождение · ' + a.name)
-  }
+  births(w, n, people, capacity)
 }
 export function step(w: World) {
   w.tick++
   const ix = indexFor(w)
-  if (w.tick === 1 || w.tick % 30 === 0) {
-    const counts = w.nations.map(() => 0)
-    for (const a of w.people)
-      a.home = ix.districts[a.nation].houses[Math.floor(counts[a.nation]++ / 4)] ?? -1
-  }
+  if (w.tick === 1 || w.tick % DAY === 0)
+    for (const n of w.nations) house(w, directory(w).towns[n.id], ix.districts[n.id])
   tickResidents(w, ix)
-  if (w.tick % (DAY / 4) === 0) ecology(w)
+  tickTrips(w)
+  if (w.tick % (DAY / 4) === 0) {
+    ecology(w)
+    for (const n of w.nations) {
+      const people = directory(w).towns[n.id]
+      encounters(w, people)
+      lessons(w, people, n)
+    }
+  }
   if (w.tick % DAY === 0) for (const n of w.nations) town(w, n, indexFor(w))
+  if (w.tick % YEAR === 0 && w.tick >= 2 * YEAR) for (const n of w.nations) considerMigration(w, n)
 }

@@ -1,3 +1,4 @@
+import type { Identity, Journey } from './life'
 export const W = 152,
   H = 104,
   DAY = 120,
@@ -33,15 +34,28 @@ export const jobs = [
   'Переносчик',
   'Каменщик',
   'Безработный',
+  'Врач',
+  'Учитель',
+  'Староста',
 ]
+export const DOCTOR = 11,
+  TEACHER = 12,
+  LEADER = 13
+export const careers = jobs.map((_, i) => i).filter((i) => i !== 4 && i !== 10)
 export const CHILD = 4,
   UNEMPLOYED = 10,
   BAG = 8
-export const goods = ['food', 'wood', 'stone', 'ore'] as const
+export const goods = ['food', 'wood', 'stone', 'ore', 'herb'] as const
 export type Good = (typeof goods)[number]
-export const goodNames = { food: 'Еда', wood: 'Древесина', stone: 'Камень', ore: 'Руда' }
+export const goodNames = {
+  food: 'Еда',
+  wood: 'Древесина',
+  stone: 'Камень',
+  ore: 'Руда',
+  herb: 'Травы',
+}
 export type Stock = Record<Good, number>
-export const emptyStock = (): Stock => ({ food: 0, wood: 0, stone: 0, ore: 0 })
+export const emptyStock = (): Stock => ({ food: 0, wood: 0, stone: 0, ore: 0, herb: 0 })
 export const sourceNames = {
   tree: 'Дерево',
   rock: 'Валуны',
@@ -49,6 +63,7 @@ export const sourceNames = {
   berry: 'Ягодный куст',
   fish: 'Косяк рыбы',
   crop: 'Посевы',
+  herb: 'Лечебные травы',
 }
 export type SourceKind = keyof typeof sourceNames
 export const product: Record<SourceKind, Good> = {
@@ -58,6 +73,7 @@ export const product: Record<SourceKind, Good> = {
   berry: 'food',
   fish: 'food',
   crop: 'food',
+  herb: 'herb',
 }
 export interface Source {
   kind: SourceKind
@@ -70,6 +86,21 @@ export interface Source {
 export const actions = {
   idle: 'Ищет занятие',
   walk: 'Прогуливается',
+  play: 'Играет',
+  chat: 'Общается',
+  study: 'Учится',
+  teach: 'Ведёт урок',
+  mentor: 'Обучает ремеслу',
+  lead: 'Организует работы',
+  care: 'Заботится о близких',
+  provision: 'Берёт еду для дома',
+  deliver: 'Несёт еду домой',
+  herb: 'Собирает травы',
+  prepare: 'Готовит лекарство',
+  treat: 'Лечит пациента',
+  recover: 'Восстанавливается',
+  pack: 'Собирает вещи',
+  travel: 'Переезжает',
   back: 'Возвращается в поселение',
   eat: 'Ест',
   rest: 'Отдыхает',
@@ -106,7 +137,7 @@ export interface Site {
 }
 export function costOf(kind: Kind): Stock {
   const { wood, stone } = buildings[kind]
-  return { wood, stone, ore: kind === 'school' ? 2 : 0, food: kind === 'farm' ? 1 : 0 }
+  return { wood, stone, herb: 0, ore: kind === 'school' ? 2 : 0, food: kind === 'farm' ? 1 : 0 }
 }
 export const MAX_SKILL = 100
 
@@ -129,6 +160,12 @@ export const buildings = {
     wood: 20,
     stone: 10,
     info: 'Увеличивает базовый выход еды с поля с 4 до 5. Достаточно одной мельницы.',
+  },
+  clinic: {
+    name: 'Лечебница',
+    wood: 14,
+    stone: 7,
+    info: 'Здесь врачи готовят лекарства из трав и лечат жителей.',
   },
   school: {
     name: 'Школа',
@@ -159,15 +196,22 @@ export interface Nation extends Point {
   output: number
   nextBirth: number
   ore: number
+  herb: number
+  remedies: number
+  leader: number
+  term: number
+  expertise: number[]
+  safety: number
 }
 export interface Building extends Point {
   id: number
   nation: number
   kind: Kind
   built: number
+  pantry?: number
   site?: Site
 }
-export interface Person extends Point {
+export interface Person extends Point, Identity {
   id: number
   nation: number
   name: string
@@ -202,8 +246,29 @@ export const idleTask = (
   start,
   lock: false,
 })
+export const counters = () => ({
+  births: 0,
+  deaths: 0,
+  couples: 0,
+  treated: 0,
+  prepared: 0,
+  illnesses: 0,
+  injuries: 0,
+  lessons: 0,
+  apprentices: 0,
+  care: 0,
+  conflicts: 0,
+  friends: 0,
+  moves: 0,
+  familyMoves: 0,
+  founded: 0,
+  lost: 0,
+})
 export interface World {
-  version: 2
+  version: 3
+  archive: Map<number, Person>
+  trips: Journey[]
+  totals: ReturnType<typeof counters>
   sources: Map<number, Source>
   locks: Map<number, number>
   // Conservation ledger, independent of the current inventory totals.
@@ -211,6 +276,7 @@ export interface World {
     introduced: Stock
     grown: Stock
     removed: Stock
+    lostCargo: Stock
     consumed: Stock
     used: Stock
     harvested: Stock
@@ -254,6 +320,7 @@ export function stats(w: World, n: Nation) {
     farms: count('farm'),
     mills: count('mill'),
     schools: count('school'),
+    clinics: count('clinic'),
   }
 }
 export type Command = (

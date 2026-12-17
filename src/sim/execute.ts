@@ -1,9 +1,9 @@
+import { archive, directory, invalidate, practice, quality } from './life'
+import { needs } from './wellbeing'
+import { finishLife } from './vocations'
 import {
   BAG,
-  CHILD,
-  MAX_SKILL,
-  YEAR,
-  UNEMPLOYED,
+  LEADER,
   buildings,
   costOf,
   event,
@@ -72,12 +72,18 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
     case 'walk':
       break
     case 'eat':
-      if (n.food < 1) return
-      n.food--
+      if (b?.kind === 'house') {
+        if (!b.pantry) return
+        b.pantry--
+      } else {
+        if (n.food < 1) return
+        n.food--
+      }
       w.accounting.consumed.food++
       a.hunger = Math.max(0, a.hunger - 46)
       break
     case 'rest':
+      a.lastRest = w.tick
       a.energy = Math.min(100, a.energy + (a.home < 0 ? 51 : 82))
       if (a.hunger < 70) a.health = Math.min(100, a.health + (a.home < 0 ? 4 : 10))
       break
@@ -138,9 +144,27 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
         Math.min(
           BAG,
           (w.buildings.some((o) => o.nation === n.id && !o.site && o.kind === 'mill') ? 5 : 4) +
-            Math.floor(n.science / 45),
+            Math.floor(n.science / 65) +
+            Math.floor(n.expertise[0] / 75),
         ),
       )
+      break
+    case 'provision':
+      if (!finishLife(w, a, n, t, ix)) return
+      assign(w, ix, a, makeTask(w, a, 'deliver', a.home, a.home, 'Пополняю семейные запасы.'))
+      break
+    case 'play':
+    case 'chat':
+    case 'study':
+    case 'care':
+    case 'teach':
+    case 'mentor':
+    case 'lead':
+    case 'prepare':
+    case 'treat':
+    case 'recover':
+    case 'deliver':
+      if (!finishLife(w, a, n, t, ix)) return
       break
     default: {
       if (!src || src.kind !== action || !src.amount || a.load) return
@@ -148,7 +172,7 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
         action === 'fish'
           ? Math.min(3, src.amount > 2 ? src.amount - 2 : src.amount)
           : action === 'rock' || action === 'ore'
-            ? 4
+            ? 3 + Math.floor(quality(a, job!) / 35)
             : BAG
       if (!limit) return
       a.resource = product[action]
@@ -158,16 +182,17 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
     }
   }
   a.completed++
-  if (job !== undefined)
-    a.skills[job] = Math.min(MAX_SKILL, a.skills[job] + (action === 'take' ? 1 : 2))
+  if (job !== undefined) practice(w, a, job, action === 'take' ? 0.5 : 1)
 }
 
-function move(a: Person) {
+export function move(a: Person, convoy = false) {
   const q = pos(a.route.at(-1)!)
   const dx = q.x - a.x,
     dy = q.y - a.y,
     d = Math.hypot(dx, dy)
-  const speed = (a.energy < 7 ? 0.105 : 0.157) * (a.load ? 0.88 : 1)
+  const speed = convoy
+    ? 0.13
+    : (0.73 + a.fitness * 0.0027) * (a.energy < 7 ? 0.105 : 0.157) * (a.load ? 0.88 : 1)
   if (d <= speed) {
     a.x = q.x
     a.y = q.y
@@ -177,29 +202,25 @@ function move(a: Person) {
     a.y += (dy * speed) / d
   }
 }
-function needs(a: Person) {
-  a.age++
-  if (a.age === 16 * YEAR) a.job = UNEMPLOYED
-  a.hunger = Math.min(100, a.hunger + 0.103 * a.appetite * (a.job === CHILD ? 0.72 : 1))
-  a.energy = Math.max(0, a.energy - 0.089 * a.stamina * (a.route.length ? 1.12 : 1))
-  if (a.hunger > 92) a.health -= 0.09
-  else if (a.hunger < 50) a.health = Math.min(100, a.health + 0.013)
-  if (a.age > 82 * YEAR) a.health -= 0.06
-}
 export function tickResidents(w: World, ix: Index) {
   // Build demand snapshots only when someone actually needs to choose.
   const needsByTown = new Map<number, Demand>()
   let deaths = false
   for (const a of w.people) {
     const n = w.nations[a.nation]
-    needs(a)
+    if (a.health > 0) needs(w, a)
     if (a.health <= 0) {
       release(w, a)
       w.accounting.removed[a.resource] += a.load
-      event(w, n, 'Умер · ' + a.name)
+      w.accounting.lostCargo[a.resource] += a.load
+      a.load = 0
+      archive(w, a, n)
       deaths = true
       continue
     }
+    if (a.trip) continue
+    if (a.condition && ['tree', 'ore', 'rock', 'masonry', 'build'].includes(a.task.action))
+      release(w, a)
     const task = a.task
     if (a.route.length) {
       move(a)
@@ -209,7 +230,15 @@ export function tickResidents(w: World, ix: Index) {
       if (task.action === 'build') {
         const site = ix.buildingAt.get(task.target)?.site
         if (site && w.locks.get(task.target) === a.id)
-          site.work = Math.min(site.total, Math.round((site.work + 30 / task.duration) * 1e9) / 1e9)
+          site.work = Math.min(
+            site.total,
+            Math.round(
+              (site.work +
+                (26 + quality(a, 3) * 0.07 + (n.leader ? 2 + n.expertise[LEADER] * 0.04 : 0)) /
+                  task.duration) *
+                1e9,
+            ) / 1e9,
+          )
         if (site && site.total - site.work < 0.00001) site.work = site.total
       }
       task.remaining--
@@ -227,15 +256,13 @@ export function tickResidents(w: World, ix: Index) {
     if ((w.tick + a.id) % 8 !== 0 && a.load === 0) continue
     let info = needsByTown.get(a.nation)
     if (!info) {
-      info = demand(
-        w,
-        ix,
-        n.id,
-        w.people.filter((o) => o.nation === n.id),
-      )
+      info = demand(w, ix, n.id, directory(w).towns[n.id])
       needsByTown.set(n.id, info)
     }
     assign(w, ix, a, choose(w, a, ix, info))
   }
-  if (deaths) w.people = w.people.filter((a) => a.health > 0)
+  if (deaths) {
+    w.people = w.people.filter((a) => a.death < 0)
+    invalidate(w)
+  }
 }

@@ -21,6 +21,8 @@ export type District = {
   sources: Record<SourceKind, Target[]>
   sites: Building[]
   houses: number[]
+  school: number
+  clinic: number
 }
 export type Index = {
   owner: Int16Array
@@ -50,9 +52,11 @@ export function indexFor(w: World): Index {
     fields: [],
     open: [],
     tiles: [],
-    sources: { tree: [], rock: [], ore: [], berry: [], fish: [], crop: [] },
+    sources: { tree: [], rock: [], ore: [], berry: [], fish: [], crop: [], herb: [] },
     sites: [],
     houses: [],
+    school: -1,
+    clinic: -1,
   }))
   const occupied = new Set<number>(),
     queue: number[] = [],
@@ -77,6 +81,7 @@ export function indexFor(w: World): Index {
     const b = buildingAt.get(i)
     if (b?.nation === id) {
       if (b.site) d.sites.push(b)
+      else if (b.kind === 'school' || b.kind === 'clinic') d[b.kind] = i
       else if (b.kind === 'house') d.houses.push(i)
       else if (b.kind === 'farm') {
         d.fields.push(i)

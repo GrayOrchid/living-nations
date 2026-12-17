@@ -49,6 +49,21 @@ export function resourceArt(kind: SourceKind, level: number, variant: number) {
         box(c, '#ffd267', x + k - 1, y - h, 2)
       }
     }
+  } else if (kind === 'herb') {
+    oval(c, '#34683288', 16, 27, 6, 2)
+    for (const [x, h] of [
+      [11, 5],
+      [16, 8],
+      [20, 5],
+    ]) {
+      line(c, ink, x, 27, x, 27 - h)
+      box(c, '#288556', x - 2, 24, 5, 2)
+      box(c, '#9bcd47', x - 2, 23, 2, 1)
+      if (level) {
+        box(c, '#863d94', x - 1, 26 - h, 4, 3)
+        box(c, '#f7baff', x, 25 - h, 2, 2)
+      }
+    }
   } else if (kind === 'berry') {
     oval(c, shadow, x, y, 6, 2)
     oval(c, '#285937', x, y - 2, 6, 4)
@@ -93,7 +108,14 @@ function bundle(c: Ctx, k: Good, x: number, y: number) {
     for (const i of [1, 3, 5]) {
       const h = i === 3 ? 4 : 2
       box(c, ink, x + i, y - h - 1, 4, h + 1)
-      box(c, k === 'stone' ? '#9eb1c5' : k === 'ore' ? '#e26c2b' : gold, x + i, y - h, 3, h)
+      box(
+        c,
+        k === 'stone' ? '#9eb1c5' : k === 'ore' ? '#e26c2b' : k === 'herb' ? '#65c56f' : gold,
+        x + i,
+        y - h,
+        3,
+        h,
+      )
       box(c, k === 'stone' ? '#f4fcff' : cream, x + i, y - h, 2)
     }
     box(c, gold, x + 1, y, 7)
@@ -105,12 +127,14 @@ export function residentArt(
   frame: number,
   work: Action | undefined,
   cargo?: Good,
+  skin = 0,
+  age = 3,
 ) {
   const c = surface(34, 28),
     swing = frame === 2,
     lean = work && swing ? 2 : 0
-  const body = villager(color, id, work ? 0 : frame)
-  if (work === 'rest') {
+  const body = villager(color, id, work ? 0 : frame, skin, age)
+  if (work === 'rest' || work === 'recover') {
     c.translate(8, 24)
     c.rotate(-Math.PI / 2)
     c.drawImage(body, 0, 0)
@@ -146,6 +170,21 @@ export function residentArt(
       line(c, ink, 20, 17, x, 5)
       line(c, cream, x, 6, 32, 20)
       box(c, '#ff5036', 31, 20, 3, 2)
+    } else if (work === 'study' || work === 'teach' || work === 'mentor' || work === 'lead') {
+      box(c, ink, 17, y - 5, 11, 8)
+      box(c, '#fdf1c9', 18, y - 4, 9, 6)
+      box(c, '#c79e62', 22, y - 4, 1, 6)
+      box(c, '#856247', 19, y - 2, 2, 1)
+      box(c, '#856247', 24, y - 1, 2, 1)
+    } else if (work === 'treat' || work === 'prepare' || work === 'care' || work === 'herb') {
+      box(c, ink, 21, y - 4, 6, 7)
+      box(c, '#acfbe1', 22, y - 3, 4, 5)
+      box(c, '#4ba88c', 22, y, 4, 2)
+      box(c, timber, 23, y - 5, 2, 2)
+    } else if (work === 'chat' || work === 'play') {
+      oval(c, ink, 26, y - 6, 4, 4)
+      oval(c, work === 'play' ? gold : cream, 26, y - 6, 3, 3)
+      if (work === 'chat') box(c, timber, 25, y - 6, 3, 1)
     } else if (work === 'eat') {
       box(c, ink, 21, y - 2, 6, 4)
       box(c, gold, 22, y - 1, 4, 2)

@@ -46,7 +46,12 @@ export class Camera {
     const after = this.at(x, y)
     this.focus({ x: this.x + before.x - after.x, y: this.y + before.y - after.y })
   }
-  bind(canvas: HTMLCanvasElement, click: (p: Point) => void, hover: (p: Point | null) => void) {
+  bind(
+    canvas: HTMLCanvasElement,
+    click: (p: Point) => void,
+    hover: (p: Point | null) => void,
+    stopFollowing: () => void,
+  ) {
     const fingers = new Map<number, Point>()
     let origin: Point | null = null
     canvas.oncontextmenu = (e) => e.preventDefault()
@@ -84,7 +89,10 @@ export class Camera {
             (other.y + old.y) / 2,
           )
         this.pan((x - old.x) / 2, (y - old.y) / 2)
-      } else this.pan(x - old.x, y - old.y)
+      } else {
+        stopFollowing()
+        this.pan(x - old.x, y - old.y)
+      }
       fingers.set(e.pointerId, { x, y })
     }
     canvas.onpointerup = (e) => {

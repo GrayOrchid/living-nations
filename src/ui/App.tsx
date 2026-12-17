@@ -45,7 +45,9 @@ import {
 import { indexFor } from '../sim/paths'
 import { createWorld, resourceHint } from '../sim/world'
 import { icon, type IconName } from '../render/icons'
-import { Character, BuildingStatus, SourceDetails, Stockpile } from './Life'
+import { lookup } from '../sim/life'
+import { Character, Register } from './PersonCard'
+import { BuildingStatus, SourceDetails, Stockpile } from './Life'
 import './app.css'
 const tools: [Tool, string][] = [
   ['inspect', 'Осмотр'],
@@ -114,6 +116,7 @@ function Mini({ game: g }: { game: Game }) {
           aria-label="Мини-карта"
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
+            g.followId = 0
             cam.focus({
               x: (W * (e.clientX - r.left)) / r.width,
               y: (H * (e.clientY - r.top)) / r.height,
@@ -188,6 +191,12 @@ function Info({ g, w }: { g: Game; w: World }) {
         <h3>Запасы на складе</h3>
         <Stockpile w={w} id={n.id} />
         <h3>Развитие</h3>
+        <div className="row">
+          Староста<b>{lookup(w, n.leader)?.name ?? 'Пока не выбран'}</b>
+        </div>
+        <div className="row">
+          Безопасность<b>{Math.round(n.safety)}%</b>
+        </div>
         <div className="row">
           Наука<b>{n.science.toFixed(1)}</b>
         </div>
@@ -267,7 +276,7 @@ function Info({ g, w }: { g: Game; w: World }) {
     )
   }
   if (sel.type === 'person') {
-    const a = w.people.find((o) => o.id === sel.id)
+    const a = lookup(w, sel.id)
     if (!a) return <h2>Житель умер</h2>
     return <Character a={a} g={g} />
   }
@@ -329,7 +338,10 @@ function Side({ g }: { g: Game }) {
     p = g.panel
   const [borders, labels] = [g.view.bordersVisible, g.view.labels]
   return (
-    <section className="side panel" aria-label="Информация">
+    <section
+      className={'side panel ' + (g.view.selected?.type === 'person' ? 'person-side' : '')}
+      aria-label="Информация"
+    >
       <Btn cls="close" label="Закрыть" click={() => g.show(null)}>
         <X />
       </Btn>
@@ -340,7 +352,7 @@ function Side({ g }: { g: Game }) {
           {w.nations.map((n) => (
             <NationLink key={n.id} n={n} g={g} />
           ))}
-          <p>Выберите нацию, чтобы увидеть её жителей, запасы и постройки.</p>
+          <Register g={g} />
         </>
       )}
       {p === 'events' && (
@@ -403,7 +415,7 @@ function Side({ g }: { g: Game }) {
             <br />
             Автосохранение каждые 30 секунд
             <br />
-            Living Nations · v0.2.0
+            Living Nations · v0.3.0
           </p>
         </>
       )}
@@ -420,6 +432,14 @@ function Side({ g }: { g: Game }) {
       {p === 'help' && (
         <>
           <h2>Как играть</h2>
+          <p>
+            Откройте карточку человека, чтобы следовать за ним, изменить имя или изучить его
+            родословную. В разделе «Нации» доступны избранное и архив.
+          </p>
+          <p>
+            Дети учатся у взрослых. Врачи используют травы в лечебницах. Семьи могут переселяться по
+            суше и основывать новые поселения.
+          </p>
           <p>
             Мир развивается сам. Нажмите на жителя, постройку или название поселения, чтобы узнать
             подробности.
@@ -438,8 +458,8 @@ function Side({ g }: { g: Game }) {
             исчерпаемы. Урожай зависит от посева. Жители сами меняют работу при нехватке еды.
           </p>
           <p>
-            Один день длится {DAY / 10} секунд на обычной скорости. В году {YEAR / DAY} дней.
-            Сохранения остаются в этом браузере.
+            Скорость ×50 удобна для наблюдения за поколениями. Один день длится {DAY / 10} секунд на
+            обычной скорости. В году {YEAR / DAY} дней. Сохранения остаются в этом браузере.
           </p>
         </>
       )}
@@ -456,7 +476,7 @@ function Editor({ g }: { g: Game }) {
       {g.tool === 'build' ? (
         <>
           <div className="choices">
-            {(['house', 'farm', 'mill', 'school'] as const).map((k) => (
+            {(['house', 'farm', 'mill', 'school', 'clinic'] as const).map((k) => (
               <Btn
                 key={k}
                 label={buildings[k].name}
@@ -591,7 +611,7 @@ export function App({ game: g }: { game: Game }) {
               >
                 {g.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
               </Btn>
-              {[1, 2, 5].map((s) => (
+              {[1, 2, 5, 50].map((s) => (
                 <Btn
                   key={s}
                   label={'×' + s}
@@ -664,6 +684,7 @@ export function App({ game: g }: { game: Game }) {
               label="Общий вид"
               cls="panel"
               click={() => {
+                g.followId = 0
                 cam.home(w.nations[0])
                 g.update()
               }}
@@ -705,6 +726,17 @@ export function App({ game: g }: { game: Game }) {
               </Btn>
             ))}
           </nav>
+          {!!g.followId && (
+            <div className="following panel">
+              <button onClick={() => g.select({ type: 'person', id: g.followId })}>
+                <Eye size={16} />
+                {lookup(w, g.followId)?.name}
+              </button>
+              <button aria-label="Перестать следовать" onClick={() => g.select(null)}>
+                <X size={18} />
+              </button>
+            </div>
+          )}
           {g.view.editing && <Editor g={g} />}
           {g.panel && (
             <Side

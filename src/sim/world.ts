@@ -1,3 +1,4 @@
+import { identity, invalidate, women } from './life'
 import {
   W,
   H,
@@ -5,6 +6,8 @@ import {
   PEAK,
   FOREST,
   YEAR,
+  counters,
+  careers,
   goods,
   costOf,
   emptyStock,
@@ -40,7 +43,7 @@ const last =
     ' ',
   )
 export function profile(id: number, seed: number, job: number, tick: number) {
-  const favorite = [0, 1, 2, 3, 5, 6, 7, 8, 9][Math.floor(hash(id, 2, seed) * 9)]
+  const favorite = careers[Math.floor(hash(id, 2, seed) * careers.length)]
   const skills = jobs.map((_, k) =>
     k === 4 || k === 10 || job === 4
       ? 0
@@ -60,14 +63,24 @@ export function resident(w: World, n: Nation, p: Point, child = false) {
   const job = child
     ? 4
     : [0, 1, 2, 3, 5, 6, 7, 8, 9, 10][w.people.filter((a) => a.nation === n.id).length % 10]
+  const sex = child ? hash(w.serial, 82, w.seed) < 0.5 : w.people.length % 2 === 0
+  const name = choice(first.filter((k) => women.has(k) === sex)) + ' ' + choice(last)
+  const age = child ? 0 : Math.floor((18 + random(w) * 25) * YEAR)
   const u: Person = {
+    ...identity(
+      w,
+      w.serial,
+      name,
+      age,
+      (child ? 'Рождение' : 'Начало наблюдения') + ' · ' + n.name,
+    ),
     ...profile(w.serial, w.seed, job, w.tick),
     id: w.serial++,
     nation: n.id,
     x: p.x,
     y: p.y,
-    name: choice(first) + ' ' + choice(last),
-    age: child ? 0 : Math.floor((16 + random(w) * 34) * YEAR),
+    name,
+    age,
     health: 100,
     hunger: random(w) * 42,
     energy: 65 + random(w) * 35,
@@ -81,6 +94,7 @@ export function resident(w: World, n: Nation, p: Point, child = false) {
     resource: 'food',
   }
   w.people.push(u)
+  invalidate(w)
   return u
 }
 export function construct(w: World, n: Nation, kind: Kind, p: Point, free = false) {
@@ -108,7 +122,15 @@ export function construct(w: World, n: Nation, kind: Kind, p: Point, free = fals
 }
 export const spaced = (w: World, p: Point, gap = 2.45) =>
   w.buildings.every((b) => distance(b, p) >= gap)
-function found(w: World, p: Point, initial = false) {
+export const institutions = () => ({
+  herb: 0,
+  remedies: 0,
+  leader: 0,
+  term: 0,
+  expertise: jobs.map(() => 0),
+  safety: 85,
+})
+export function found(w: World, p: Point, initial = false, pioneers = false) {
   const id = w.nations.length
   const n: Nation = {
     id,
@@ -116,9 +138,10 @@ function found(w: World, p: Point, initial = false) {
     y: p.y,
     name: names[id],
     color: colors[id],
-    food: initial ? 85 : 35,
-    wood: 36,
-    stone: 22,
+    ...institutions(),
+    food: pioneers ? 0 : initial ? 85 : 35,
+    wood: pioneers ? 0 : 36,
+    stone: pioneers ? 0 : 22,
     science: 0,
     culture: 0,
     output: 0,
@@ -126,8 +149,13 @@ function found(w: World, p: Point, initial = false) {
     ore: 0,
   }
   w.nations.push(n)
+  invalidate(w)
   for (const k of goods) w.accounting.introduced[k] += n[k]
   construct(w, n, 'hall', n, initial)
+  if (pioneers) {
+    event(w, n, 'Переселенцы основали поселение')
+    return n
+  }
   const layouts: [number, number, Kind][][] = [
     [
       [-3, -1, 'house'],
@@ -176,10 +204,14 @@ function found(w: World, p: Point, initial = false) {
     resident(w, n, spot !== undefined ? pos(spot) : n)
   }
   event(w, n, 'Основано поселение')
+  return n
 }
 export function createWorld(seed = 8104): World {
   const w: World = {
-    version: 2,
+    version: 3,
+    archive: new Map(),
+    trips: [],
+    totals: counters(),
     sources: new Map(),
     locks: new Map(),
     natureRevision: 0,
@@ -218,7 +250,7 @@ export function createWorld(seed = 8104): World {
   return w
 }
 export function available(w: World, n: Nation) {
-  const stock = { food: n.food, wood: n.wood, stone: n.stone, ore: n.ore }
+  const stock = { food: n.food, wood: n.wood, stone: n.stone, ore: n.ore, herb: n.herb }
   for (const b of w.buildings)
     if (b.nation === n.id && b.site) {
       const cost = costOf(b.kind)
@@ -276,6 +308,8 @@ export function canPlace(w: World, c: Command): string {
     stock = available(w, n)
   if (goods.some((k) => cost[k] > 0 && stock[k] < cost[k]))
     return n.name + ' — материалы закончились или нужны другим стройкам'
+  if (c.kind === 'clinic' && w.buildings.some((b) => b.nation === n.id && b.kind === 'clinic'))
+    return 'Здесь уже есть лечебница'
   if (c.kind === 'mill' && w.buildings.some((b) => b.nation === n.id && b.kind === 'mill'))
     return 'Здесь уже есть мельница'
   return ''
@@ -313,6 +347,7 @@ export function apply(w: World, c: Command) {
   if (c.type === 'paint' || c.type === 'found') {
     const updated = indexFor(w)
     for (const a of w.people) {
+      if (a.trip) continue
       const t = a.task,
         at = cell(Math.round(a.x), Math.round(a.y))
       if (a.home >= 0 && updated.owner[a.home] !== a.nation) a.home = -1

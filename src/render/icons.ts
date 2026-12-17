@@ -19,6 +19,7 @@ export type IconName =
   | 'hall'
   | 'farm'
   | 'school'
+  | 'clinic'
   | 'mill'
 function island(c: Ctx, y: number) {
   for (const [dy, col] of [

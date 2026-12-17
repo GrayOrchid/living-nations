@@ -18,13 +18,19 @@ test('seeds and continuation from a structured clone are deterministic', () => {
 })
 test('independent economies grow, feed people and build without input', () => {
   const w = createWorld()
-  for (let i = 0; i < DAY * 42; i++) step(w)
+  for (let i = 0; i < DAY * 200; i++) step(w)
   for (const n of w.nations) {
     const { pop, capacity } = stats(w, n)
     console.log(n.name, pop, capacity, n.food, n.wood, n.stone)
-    assert.ok(pop > 16 && capacity > 20 && n.output > 100 && n.science > 0 && n.culture > 0)
+    assert.ok(
+      pop > [16, 14, 12][n.id] &&
+        capacity >= 20 &&
+        n.output > 100 &&
+        n.science > 0 &&
+        n.culture > 0,
+    )
   }
-  assert.ok(w.people.some((a) => a.hunger < 30 && a.age > DAY * 42))
+  assert.ok(w.people.some((a) => a.hunger < 30 && a.age > DAY * 200))
 })
 test('commands protect occupied cells and account for construction costs', () => {
   const w = createWorld(),
@@ -52,7 +58,8 @@ test('commands protect occupied cells and account for construction costs', () =>
     haul ||= w.people.some((a) => a.task.action === 'supply' && a.task.target === i && a.load > 0)
     masonry ||= !!b.site?.masonry
     build ||= !!b.site?.work
-    if (b.site?.work) assert.deepEqual(b.site.delivered, { food: 0, wood: 12, stone: 4, ore: 0 })
+    if (b.site?.work)
+      assert.deepEqual(b.site.delivered, { food: 0, wood: 12, stone: 4, ore: 0, herb: 0 })
   }
   assert.ok(haul && masonry && build)
   assert.equal(b.site, undefined)

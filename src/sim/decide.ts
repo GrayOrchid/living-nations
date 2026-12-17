@@ -1,5 +1,13 @@
+import { quality, adult } from './life'
+import { dependents } from './households'
+import { services, type Services } from './vocations'
 import {
   CHILD,
+  DAY,
+  YEAR,
+  DOCTOR,
+  TEACHER,
+  LEADER,
   UNEMPLOYED,
   cell,
   pos,
@@ -21,6 +29,11 @@ import { hash } from './map'
 
 export const workJob: Partial<Record<Action, number>> = {
   sow: 0,
+  herb: 6,
+  prepare: DOCTOR,
+  treat: DOCTOR,
+  teach: TEACHER,
+  lead: LEADER,
   crop: 0,
   tree: 1,
   rock: 2,
@@ -34,6 +47,21 @@ export const workJob: Partial<Record<Action, number>> = {
 }
 const effort: Record<Action, number> = {
   idle: 14,
+  play: 48,
+  chat: 54,
+  study: 72,
+  teach: 110,
+  mentor: 97,
+  lead: 60,
+  care: 24,
+  provision: 9,
+  deliver: 8,
+  herb: 20,
+  prepare: 34,
+  treat: 26,
+  recover: 100,
+  pack: 30,
+  travel: 1,
   walk: 17,
   back: 1,
   eat: 12,
@@ -63,7 +91,15 @@ export function makeTask(
   lock = false,
 ): Task {
   const job = workJob[action]
-  const duration = Math.ceil(effort[action] * (job === undefined ? 1 : 1 - 0.004 * a.skills[job]))
+  const speed =
+    job === undefined
+      ? 1
+      : (0.78 + quality(a, job) * 0.007) *
+        (0.6 + a.fitness * 0.004) *
+        (0.85 + a.mood * 0.002) *
+        (0.94 + a.temperament[0] * 0.0012) *
+        (1 + w.nations[a.nation].expertise[job] * 0.001)
+  const duration = Math.ceil(effort[action] / speed)
   return { action, target, destination, reason, lock, duration, remaining: duration, start: w.tick }
 }
 export function missingMaterial(b: import('./model').Building) {
@@ -72,6 +108,7 @@ export function missingMaterial(b: import('./model').Building) {
 }
 
 export interface Demand {
+  services: Services
   population: number
   housed: number
   inTransit: Record<Good, number>
@@ -79,8 +116,14 @@ export interface Demand {
 }
 export function demand(w: World, ix: Index, id: number, residents: Person[]): Demand {
   const d = ix.districts[id]
-  const inTransit = { food: 0, wood: 0, stone: 0, ore: 0 }
-  const needs = { food: Math.max(28, residents.length * 6), wood: 60, stone: 36, ore: 10 }
+  const inTransit = { food: 0, wood: 0, stone: 0, ore: 0, herb: 0 }
+  const needs = {
+    food: Math.max(28, residents.length * 6),
+    wood: 60,
+    stone: 36,
+    ore: 10,
+    herb: d.clinic >= 0 ? 5 : 0,
+  }
   for (const b of d.sites) {
     const cost = costOf(b.kind)
     for (const k of goods) needs[k] += cost[k] - b.site!.delivered[k]
@@ -91,7 +134,13 @@ export function demand(w: World, ix: Index, id: number, residents: Person[]): De
     if (src?.amount && src.kind === a.task.action)
       inTransit[product[src.kind]] += Math.min(src.amount, 4)
   }
-  return { population: residents.length, housed: d.houses.length * 4, needs, inTransit }
+  return {
+    services: services(residents),
+    population: residents.length,
+    housed: d.houses.length * 4,
+    needs,
+    inTransit,
+  }
 }
 
 // Only called between assignments. This module reads the world without changing it.
@@ -101,9 +150,37 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
     store = hall(n)
   if (ix.owner[atCell(a)] !== a.nation)
     return makeTask(w, a, 'back', store, store, 'Границы изменились. Ищу обход к складу.')
-  if (a.load)
-    return makeTask(w, a, 'store', store, store, 'Несу груз на склад, чтобы освободить инвентарь.')
+  if (a.load) {
+    const unload = a.resource === 'herb' && d.clinic >= 0 ? d.clinic : store
+    return makeTask(
+      w,
+      a,
+      'store',
+      unload,
+      unload,
+      a.resource === 'herb'
+        ? 'Доставлю травы в лечебницу.'
+        : 'Несу груз на склад, чтобы освободить инвентарь.',
+    )
+  }
   const child = a.job === CHILD
+  const [
+    work,
+    lazy,
+    brave,
+    cautious,
+    kind,
+    anger,
+    outgoing,
+    curious,
+    ambition,
+    selfish,
+    patient,
+    leader,
+  ] = a.temperament
+  const svc = need.services
+  const home = a.home >= 0 ? a.home : store
+  const pantry = ix.buildingAt.get(home)?.pantry ?? 0
   let best = -Infinity,
     choice: Task | undefined
   const score = (
@@ -123,7 +200,12 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
         ? 0
         : a.skills[job] * 0.21 +
           (job === a.favorite ? 10 : 0) +
-          (a.job === job ? 8 : 0) +
+          (a.job === job ? a.satisfaction * 0.1 + a.joy * 0.03 : a.joy < 40 ? 5 : 0) +
+          (a.talent === job ? 4 : 0) +
+          (work - lazy) * 0.09 +
+          patient * 0.035 +
+          (a.goal === 1 && a.favorite === job ? 7 : 0) +
+          (job === 1 || job === 2 || job === 7 ? (brave - cautious) * 0.09 : 0) +
           (a.trait === 2 ? 5 : 0)
     const distancePenalty =
       (a.trait === 0 ? 1.9 : a.trait === 1 ? 0.54 : 1.04) * (travel + 0.25 * ix.depth[at])
@@ -139,13 +221,13 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
     choice = makeTask(w, a, action, i, at, reason + why, lock)
   }
   const urgency = n.food < need.population * 1.8
-  if (n.food > 0 && a.hunger >= 43)
+  if ((n.food > 0 || pantry) && a.hunger >= (a.age < 3 * YEAR && a.guardian ? 61 : 43))
     score(
       'eat',
       a.hunger >= 66 ? 350 : 168 + a.hunger,
-      store,
-      store,
-      'Голод растёт, на складе есть еда.',
+      pantry ? home : store,
+      pantry ? home : store,
+      pantry ? 'Дома есть еда для семьи.' : 'Голод растёт, на складе есть еда.',
     )
   if (a.energy < 32 || (a.health < 65 && a.energy < 80)) {
     const home = a.home >= 0 ? a.home : store
@@ -161,7 +243,135 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
           : 'Нет места в доме. Отдохну у склада.',
     )
   }
+  if (a.condition) {
+    const clinic = d.clinic >= 0 ? d.clinic : home
+    score(
+      'recover',
+      205,
+      clinic,
+      clinic,
+      d.clinic >= 0 ? 'Нужно обратиться к врачу.' : 'Восстанавливаю силы дома.',
+    )
+    return choice!
+  }
+  const school = d.school >= 0 ? d.school : store
+  if (a.age < 3 * YEAR) {
+    score('play', 65, home, home, 'Играю рядом с семьёй.')
+    return choice!
+  }
+  if (w.tick - a.lastStudy > DAY * (child ? 0.35 : 3) && a.energy > 35) {
+    score(
+      'study',
+      (child ? 64 : 9) +
+        curious * 0.27 +
+        ambition * 0.05 +
+        (a.goal === 3 ? 14 : 0) +
+        (svc.teaching || svc.mentor ? 17 : 0) +
+        (child && a.age >= 12 * YEAR ? 14 : 0),
+      school,
+      school,
+      svc.mentor
+        ? 'Хочу перенять опыт мастера.'
+        : d.school >= 0
+          ? 'Хочу учиться в школе.'
+          : 'Уделю время самостоятельным занятиям.',
+    )
+  }
+  if (child) score('play', a.age >= 12 * YEAR ? 20 : 35, store, store, 'Играю с другими детьми.')
+  if (w.tick - a.lastSocial > DAY * (2 - outgoing * 0.016))
+    score(
+      'chat',
+      16 +
+        (outgoing + anger * 0.12) * 0.26 +
+        (a.goal === 0 && !a.spouse ? 21 : 0) +
+        (a.mood < 45 ? 8 : 0),
+      store,
+      store,
+      'Хочу встретиться с соседями.',
+    )
   if (!child) {
+    if (
+      a.home >= 0 &&
+      n.food > 2 &&
+      pantry < 2 &&
+      (a.spouse || a.children.length || a.goal === 0)
+    ) {
+      score('provision', pantry ? 45 : 89, home, store, 'Дома заканчивается еда.')
+    }
+    if (w.tick - a.lastCare > DAY && adult(a)) {
+      for (const p of dependents(w, a)) {
+        if (
+          p.trip ||
+          p.route.length ||
+          w.tick - p.lastCare < DAY ||
+          !(p.condition || p.age < 6 * YEAR || p.age >= 65 * YEAR)
+        )
+          continue
+        const place = atCell(p)
+        if (ix.owner[place] === a.nation)
+          score(
+            'care',
+            58 +
+              (kind - selfish) * 0.28 +
+              (a.goal === 5 ? 18 : 0) +
+              (p.condition || p.hunger > 35 ? 35 : 0) +
+              (p.age < 3 * YEAR && p.hunger > 40 ? 75 : 0),
+            p.id,
+            place,
+            'Нужна помощь · ' + p.name,
+          )
+      }
+    }
+    if (d.clinic >= 0) {
+      if (n.herb && n.remedies < 4 && !svc.mixing)
+        score(
+          'prepare',
+          n.remedies ? 49 : 95,
+          d.clinic,
+          d.clinic,
+          'Приготовлю лекарство из собранных трав.',
+        )
+      if (n.remedies && svc.patient && !svc.treating)
+        score(
+          'treat',
+          126 + kind * 0.18,
+          svc.patient.id,
+          d.clinic,
+          'Пациент ждёт помощи · ' + svc.patient.name,
+        )
+    }
+    if (svc.students) {
+      if (d.school >= 0 && !svc.teaching && a.literacy > 20)
+        score(
+          'teach',
+          36 + a.literacy * 0.18 + patient * 0.13,
+          school,
+          school,
+          'В школе ждут ученики.',
+        )
+      if (!svc.mentor && Math.max(...a.skills) >= 40)
+        score(
+          'mentor',
+          (a.age >= 62 * YEAR ? 65 : 32) + kind * 0.11 + patient * 0.09,
+          school,
+          school,
+          'Передам опыт ученикам.',
+        )
+    }
+    if (
+      !n.leader &&
+      !svc.applicant &&
+      a.age >= 21 * YEAR &&
+      (a.goal === 2 || leader + ambition > 95)
+    )
+      score(
+        'lead',
+        15 + leader * 0.32 + ambition * 0.28 + (a.goal === 2 ? 40 : 0),
+        store,
+        store,
+        'Хочу координировать работы поселения.',
+      )
+
     for (const b of d.sites) {
       const i = cell(b.x, b.y)
       if (w.locks.has(i)) continue
@@ -195,13 +405,15 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
           true,
         )
     }
-    for (const kind of ['crop', 'berry', 'fish', 'tree', 'rock', 'ore'] as SourceKind[]) {
+    for (const kind of ['crop', 'herb', 'berry', 'fish', 'tree', 'rock', 'ore'] as SourceKind[]) {
       const k = product[kind]
+      if (!need.needs[k]) continue
       const deficit = 1 - (n[k] + need.inTransit[k]) / need.needs[k]
       if (deficit <= 0 && kind !== 'crop') continue
       let priority = 28 + deficit * (a.trait === 3 ? 60 : 47)
       if (k === 'food' && urgency) priority += 85
       if (kind === 'crop') priority += 20
+      if (kind === 'herb' && n.remedies === 0) priority += 30
       for (const { i, at } of d.sources[kind]) {
         const src = w.sources.get(i)
         if (!src || src.kind !== kind || w.locks.has(i)) continue
@@ -213,17 +425,19 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
         if (kind === 'fish' && src.amount <= 2 && !urgency) continue
         if (deficit <= 0) continue
         const reason =
-          k === 'food'
-            ? urgency
-              ? 'В поселении мало еды.'
-              : kind === 'crop'
-                ? 'Урожай созрел.'
-                : 'Нужно пополнить запас еды.'
-            : k === 'ore'
-              ? 'Нужна руда для школы.'
-              : k === 'wood'
-                ? 'Нужна древесина для строительства.'
-                : 'Нужно пополнить запас камня.'
+          k === 'herb'
+            ? 'Лечебнице нужны свежие травы.'
+            : k === 'food'
+              ? urgency
+                ? 'В поселении мало еды.'
+                : kind === 'crop'
+                  ? 'Урожай созрел.'
+                  : 'Нужно пополнить запас еды.'
+              : k === 'ore'
+                ? 'Нужна руда для школы.'
+                : k === 'wood'
+                  ? 'Нужна древесина для строительства.'
+                  : 'Нужно пополнить запас камня.'
         score(kind, priority, i, at, reason, true)
       }
     }

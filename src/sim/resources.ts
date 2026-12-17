@@ -21,6 +21,7 @@ export const ledger = () => ({
   introduced: emptyStock(),
   grown: emptyStock(),
   removed: emptyStock(),
+  lostCargo: emptyStock(),
   consumed: emptyStock(),
   used: emptyStock(),
   harvested: emptyStock(),
@@ -53,6 +54,7 @@ export function seedCell(w: World, i: number) {
     if (r < 0.055) add(w, i, 'berry', 3)
     else if (r < 0.08) add(w, i, 'rock', 12 + Math.floor(hash(i, 77, w.seed) * 10))
     else if (r < 0.089) add(w, i, 'ore', 12)
+    else if (r < 0.107) add(w, i, 'herb', 3)
   } else if (tile === PEAK) {
     if (neighbors(i).some((j) => land(w.tiles[j]))) add(w, i, r < 0.3 ? 'ore' : 'rock', 18)
   } else if (water(tile) && r < 0.28 && neighbors(i).some((j) => land(w.tiles[j])))
@@ -68,6 +70,7 @@ export function seedSources(w: World) {
       ['rock', 3, 20],
       ['ore', 2, 16],
       ['berry', 5, 3],
+      ['herb', 2, 3],
     ] as const) {
       let need = count - d.open.filter((i) => w.sources.get(i)?.kind === kind).length
       for (const i of d.open) {
@@ -88,6 +91,18 @@ export function seedSources(w: World) {
       else plant(w, i, 5, true)
     }
 }
+export function addHerbs(w: World) {
+  for (let i = 0; i < w.tiles.length; i++)
+    if (
+      w.tiles[i] === PLAIN &&
+      !w.sources.has(i) &&
+      !indexFor(w).occupied.has(i) &&
+      hash(i, 44, w.seed) < 0.107 &&
+      hash(i, 44, w.seed) >= 0.089
+    )
+      add(w, i, 'herb', 3)
+  w.revision++
+}
 export function stage(src: Source, tick: number) {
   if (src.amount > 0) return 3
   if (src.ready < 0 || src.ready <= src.since) return 0
@@ -104,7 +119,7 @@ export function takeFromSource(w: World, i: number, src: Source, limit: number) 
   w.accounting.harvested[product[src.kind]] += qty
   if (!src.amount) {
     if (src.kind === 'rock' || src.kind === 'ore') removeSource(w, i)
-    if (src.kind === 'berry' || src.kind === 'tree') {
+    if (src.kind === 'berry' || src.kind === 'herb' || src.kind === 'tree') {
       src.since = w.tick
       src.ready = w.tick + DAY * (src.kind === 'tree' ? 10 : 4)
     }

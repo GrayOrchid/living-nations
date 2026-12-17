@@ -1,3 +1,4 @@
+import { phase } from '../sim/life'
 import { Application, Container, Sprite, Texture, TextureSource } from 'pixi.js'
 import {
   type World,
@@ -380,8 +381,9 @@ export class Scene {
       const col = w.nations[a.nation].color,
         work = active ? a.task.action : undefined,
         cargo = a.load ? a.resource : undefined
-      const key = [col, a.id % 4, frame, work, cargo].join('_')
-      const t = this.cached(key, () => residentArt(col, a.id, frame, work, cargo))
+      const age = phase(a.age)
+      const key = [col, a.hair, a.skin, age, frame, work, cargo].join('_')
+      const t = this.cached(key, () => residentArt(col, a.hair, frame, work, cargo, a.skin, age))
       let s = this.objects.get(a.id)
       if (!s) {
         s = new Sprite(t)
@@ -393,8 +395,12 @@ export class Scene {
       const offset = active && a.task.target === a.task.destination && a.task.lock ? 7 : 0
       s.position.set(px(a.x) - offset, px(a.y) + 4)
       s.zIndex = a.y + 0.6
-      s.scale.set(a.job === 4 ? 0.72 : 0.88)
-      if (a.route.length ? pos(a.route.at(-1)!).x < a.x : active && pos(a.task.target).x < a.x)
+      s.scale.set([0.49, 0.62, 0.76, 0.88, 0.84][age])
+      if (
+        a.route.length
+          ? pos(a.route.at(-1)!).x < a.x
+          : active && a.task.lock && pos(a.task.target).x < a.x
+      )
         s.scale.x *= -1
     }
     if (this.objects.size !== visible.size + w.buildings.length) {
