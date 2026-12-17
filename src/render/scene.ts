@@ -12,7 +12,10 @@ import {
   water,
 } from '../sim/model'
 import { baseMap, decor, boundaries, T, px, type raster } from './terrain'
-import { buildingArt, sails, villager } from './art'
+import { buildingArt, sails } from './art'
+import { resourceArt, residentArt, fieldArt, siteLevel, constructionArt } from './lifeArt'
+import { stage } from '../sim/resources'
+import { hash, noise } from '../sim/map'
 import { box, surface, rng } from './pixel'
 import { Camera } from './camera'
 
@@ -46,6 +49,14 @@ export class Scene {
   private requestId = 0
   private busy = false
   private trees = new Sprite()
+  private nature = new Container()
+  private resources = new Map<number, Sprite>()
+  private falling = new Map<number, { sprite: Sprite; start: number }>()
+  private terrainDirty = true
+  private lastNature = -1
+  private lastGrowth = -1
+  private lastCount = -1
+  private trail = new Container()
   private borders = new Sprite()
   private actors = new Container()
   private rotors = new Map<number, Sprite>()
@@ -58,6 +69,9 @@ export class Scene {
   private revision = -1
   private world?: World
   private animation = 0
+  private lastFrame = ''
+  private lastBounds = ''
+  private lastBeat = -1
   hoverPoint: Point | null = null
   bordersVisible = false
   labels = true
@@ -76,7 +90,8 @@ export class Scene {
       background: '#1768ac',
       width: innerWidth,
       height: innerHeight,
-      resolution: Math.min(devicePixelRatio, 2),
+      // Render the pixel art once per CSS pixel, including on high-DPI phones.
+      resolution: 1,
       autoDensity: true,
       antialias: false,
       autoStart: false,
@@ -87,11 +102,14 @@ export class Scene {
       this.trees,
       this.borders,
       this.effects,
+      this.nature,
+      this.trail,
       this.actors,
       this.marker,
       this.hover,
     )
     this.actors.sortableChildren = true
+    this.nature.sortableChildren = true
     this.marker.texture = this.hover.texture = texture(cursor())
     this.marker.anchor.set(0.5)
     this.hover.anchor.set(0.5)
@@ -110,12 +128,14 @@ export class Scene {
           return
         }
         replace(this.ground, texture(baseMap(this.world, data.map)))
+        this.lastFrame = ''
       }
       this.worker.onerror = () => {
         this.worker?.terminate()
         this.worker = undefined
         this.busy = false
         if (this.world) replace(this.ground, texture(baseMap(this.world)))
+        this.lastFrame = ''
       }
     }
     this.camera.home()
@@ -130,6 +150,7 @@ export class Scene {
     this.worker.postMessage({ id: this.requestId, tiles: w.tiles, seed: w.seed })
   }
   repaint(w: World, initial = false) {
+    this.terrainDirty = true
     this.requestId++
     if (initial || !this.worker) replace(this.ground, texture(baseMap(w)))
     else this.sendTerrain(w)
@@ -150,42 +171,190 @@ export class Scene {
       this.wave.push(s)
     }
   }
+  private updateNature(w: World) {
+    const missedGrowth = Math.floor(w.tick / 30) !== this.lastGrowth
+    if (this.lastNature !== w.natureRevision || missedGrowth) {
+      this.lastBounds = ''
+      this.lastNature = w.natureRevision
+      this.lastGrowth = Math.floor(w.tick / 30)
+      for (const [i, s] of this.resources)
+        if (!w.sources.has(i) || w.sources.get(i)?.kind === 'crop') {
+          s.destroy()
+          this.resources.delete(i)
+        }
+      for (const [i, src] of w.sources) {
+        if (src.kind === 'crop') continue
+        const tree = src.kind === 'tree'
+        const level = tree ? stage(src, w.tick) : Math.ceil((src.amount * 3) / src.capacity)
+        let s = this.resources.get(i)
+        if (!s) {
+          const { x, y } = pos(i)
+          s = new Sprite()
+          s.anchor.set(0.5, 27 / 32)
+          s.position.set(
+            px(x) + (tree ? Math.round(hash(i, 31, w.seed) * 6) - 3 : 0),
+            px(y) + 3 + (tree ? Math.round(hash(i, 32, w.seed) * 6) - 3 : 0),
+          )
+          s.zIndex = s.y
+          this.nature.addChild(s)
+          this.resources.set(i, s)
+        }
+        if (
+          tree &&
+          !level &&
+          src.since >= 0 &&
+          w.tick - src.since < 10 &&
+          !this.falling.has(i) &&
+          s.texture !== Texture.EMPTY
+        ) {
+          const trunk = new Sprite(s.texture)
+          trunk.position.copyFrom(s.position)
+          trunk.anchor.copyFrom(s.anchor)
+          trunk.zIndex = s.zIndex + 1
+          this.nature.addChild(trunk)
+          this.falling.set(i, { sprite: trunk, start: src.since })
+        }
+        const variant = tree
+          ? (i % 7) +
+            (noise((i % W) / 7, Math.floor(i / W) / 7, w.seed + 61) + hash(i, 8, w.seed) * 0.33 >
+            0.85
+              ? 7
+              : 0)
+          : 0
+        const key = src.kind + '-' + level + '-' + variant
+        s.texture = this.cached(key, () => resourceArt(src.kind, level, variant))
+      }
+    }
+    for (const [id, f] of this.falling) {
+      const u = (w.tick - f.start) / 10
+      if (u >= 1) {
+        f.sprite.destroy()
+        this.falling.delete(id)
+        continue
+      }
+      f.sprite.rotation = (id % 2 ? 1 : -1) * u * u * 1.6
+      f.sprite.alpha = Math.min(1, (1 - u) * 3)
+    }
+  }
   private refresh(w: World) {
     if (this.world !== w) {
       this.world = w
       this.repaint(w, true)
       this.actors.removeChildren().forEach((s) => s.destroy())
+      this.nature.removeChildren().forEach((s) => s.destroy())
       this.objects.clear()
       this.rotors.clear()
+      this.resources.clear()
+      this.falling.clear()
+      this.lastNature = -1
     }
     this.revision = w.revision
-    replace(this.trees, texture(decor(w)))
-    replace(this.borders, texture(boundaries(w)))
+    if (this.terrainDirty || this.lastCount !== w.buildings.length) {
+      replace(this.trees, texture(decor(w)))
+      replace(this.borders, texture(boundaries(w)))
+      this.terrainDirty = false
+      this.lastCount = w.buildings.length
+    }
     for (const b of w.buildings) {
-      if (this.objects.has(b.id)) continue
-      const col = w.nations[b.nation].color
-      const s = new Sprite(this.cached(b.kind + col, () => buildingArt(b.kind, col)))
-      s.anchor.set(0.5, 34 / 48)
-      s.position.set(px(b.x), px(b.y))
-      s.zIndex = b.y + 0.4
-      this.actors.addChild(s)
-      this.objects.set(b.id, s)
-      if (b.kind === 'mill') {
+      if (!this.objects.has(b.id)) {
+        const s = new Sprite()
+        s.anchor.set(0.5, 34 / 48)
+        s.position.set(px(b.x), px(b.y))
+        s.zIndex = b.y + 0.4
+        this.actors.addChild(s)
+        this.objects.set(b.id, s)
+      }
+      if (!b.site && b.kind === 'mill' && !this.rotors.has(b.id)) {
         const rotor = new Sprite()
         rotor.anchor.set(0.5)
-        rotor.position.set(s.x, s.y - 15)
-        rotor.zIndex = s.zIndex + 0.01
+        rotor.position.set(px(b.x), px(b.y) - 15)
+        rotor.zIndex = b.y + 0.41
         this.actors.addChild(rotor)
         this.rotors.set(b.id, rotor)
       }
     }
   }
+  private buildings(w: World) {
+    for (const b of w.buildings) {
+      const s = this.objects.get(b.id)!,
+        col = w.nations[b.nation].color
+      if (b.site) {
+        const level = siteLevel(b.site, b.kind)
+        s.texture = this.cached('site' + b.kind + col + level, () =>
+          constructionArt(b.kind, col, level),
+        )
+      } else if (b.kind === 'farm') {
+        const crop = w.sources.get(cell(b.x, b.y))
+        const level = crop ? stage(crop, w.tick) : 0
+        s.texture = this.cached('field' + level, () => fieldArt(level))
+      } else {
+        s.texture = this.cached(b.kind + col, () => buildingArt(b.kind, col))
+        if (b.kind === 'mill') {
+          const f = Math.floor(this.animation / 120) % 16
+          this.rotors.get(b.id)!.texture = this.cached('rotor' + f, () => sails(f))
+        }
+      }
+    }
+  }
+  private showRoute(w: World) {
+    const person =
+      this.selected?.type === 'person'
+        ? w.people.find((a) => a.id === this.selected!.id)
+        : undefined
+    const route = person?.route ?? []
+    while (this.trail.children.length < route.length) {
+      const dot = new Sprite(Texture.WHITE)
+      dot.tint = '#fff29f'
+      dot.width = 4
+      dot.height = 4
+      dot.anchor.set(0.5)
+      this.trail.addChild(dot)
+    }
+    this.trail.children.forEach((s, j) => {
+      s.visible = j < route.length
+      if (s.visible) {
+        const p = pos(route[j])
+        s.position.set(px(p.x), px(p.y))
+      }
+    })
+  }
   draw(w: World, elapsed: number) {
-    if (this.world !== w || this.revision !== w.revision) this.refresh(w)
-    this.animation += elapsed
-    const tm = this.animation
     const cam = this.camera,
       scale = cam.size / T
+    this.animation += elapsed
+    const tm = this.animation
+    // A paused scene only needs a new frame after an edit, pointer move or camera change.
+    const bounds = [cam.x, cam.y, scale, cam.width, cam.height].join(',')
+    const stamp = [
+      bounds,
+      w.tick,
+      w.revision,
+      w.people.length,
+      this.labels,
+      this.bordersVisible,
+      this.editing,
+      this.radius,
+      this.selected?.type,
+      this.selected?.id,
+      this.editing && this.hoverPoint ? Math.round(this.hoverPoint.x) : '',
+      this.editing && this.hoverPoint ? Math.round(this.hoverPoint.y) : '',
+    ].join(',')
+    const beat = Math.floor(tm / 36)
+    if (this.world === w && stamp === this.lastFrame && beat === this.lastBeat) return
+    this.lastBeat = beat
+    this.lastFrame = stamp
+    if (this.world !== w || this.revision !== w.revision) this.refresh(w)
+    this.updateNature(w)
+    if (this.lastBounds !== bounds) {
+      const x = px(cam.x),
+        y = px(cam.y)
+      const width = cam.width / (2 * scale) + 32,
+        height = cam.height / (2 * scale) + 32
+      for (const s of this.resources.values())
+        s.visible = Math.abs(s.x - x) < width && Math.abs(s.y - y) < height
+      for (const s of this.wave) s.visible = Math.abs(s.x - x) < width && Math.abs(s.y - y) < height
+      this.lastBounds = bounds
+    }
     this.stage.scale.set(scale)
     this.stage.position.set(
       Math.round(cam.width / 2 - (cam.x + 0.5) * cam.size),
@@ -196,31 +365,37 @@ export class Scene {
       const a = this.wave[j]
       a.alpha = Math.max(0, Math.sin(j * 23 + tm * 0.002)) * 0.75
     }
-    for (const b of w.buildings)
-      if (b.kind === 'mill') {
-        const f = Math.floor(tm / 120) % 16
-        this.rotors.get(b.id)!.texture = this.cached('rotor' + f, () => sails(f))
-      }
+    this.buildings(w)
+    this.showRoute(w)
     const visible = new Set<number>()
     for (const a of w.people) {
       const q = cam.screen(a)
       if (q.x < -24 || q.x > cam.width + 24 || q.y < -24 || q.y > cam.height + 24) continue
       visible.add(a.id)
-      const frame = a.route.length ? 1 + (Math.floor(tm / 160 + a.id) % 2) : 0
-      const col = w.nations[a.nation].color
-      const t = this.cached(col + '_' + (a.id % 4) + '_' + frame, () => villager(col, a.id, frame))
+      const active =
+        a.route.length === 0 &&
+        a.task.remaining > 0 &&
+        !['idle', 'walk', 'back'].includes(a.task.action)
+      const frame = a.route.length || active ? 1 + (Math.floor(tm / 180 + a.id) % 2) : 0
+      const col = w.nations[a.nation].color,
+        work = active ? a.task.action : undefined,
+        cargo = a.load ? a.resource : undefined
+      const key = [col, a.id % 4, frame, work, cargo].join('_')
+      const t = this.cached(key, () => residentArt(col, a.id, frame, work, cargo))
       let s = this.objects.get(a.id)
       if (!s) {
         s = new Sprite(t)
-        s.anchor.set(0.5, 0.8)
+        s.anchor.set(0.5, 21 / 28)
         this.objects.set(a.id, s)
         this.actors.addChild(s)
       }
       s.texture = t
-      s.position.set(px(a.x), px(a.y) + 4)
+      const offset = active && a.task.target === a.task.destination && a.task.lock ? 7 : 0
+      s.position.set(px(a.x) - offset, px(a.y) + 4)
       s.zIndex = a.y + 0.6
       s.scale.set(a.job === 4 ? 0.72 : 0.88)
-      if (a.route.length && pos(a.route.at(-1)!).x < a.x) s.scale.x *= -1
+      if (a.route.length ? pos(a.route.at(-1)!).x < a.x : active && pos(a.task.target).x < a.x)
+        s.scale.x *= -1
     }
     if (this.objects.size !== visible.size + w.buildings.length) {
       for (const b of w.buildings) visible.add(b.id)
@@ -282,13 +457,16 @@ export class Scene {
     let nearest: Selection | null = null,
       best = Math.max(0.56, 8 / this.camera.size)
     for (const a of w.people) {
-      const d = distance({ x: a.x, y: a.y - 0.15 }, p)
+      const sprite = this.objects.get(a.id)
+      const d = distance({ x: sprite ? sprite.x / T - 0.5 : a.x, y: a.y - 0.15 }, p)
       if (d < best) {
         nearest = { type: 'person', id: a.id }
         best = d
       }
     }
     if (nearest) return nearest
+    if (w.sources.has(cell(x, y)) && w.sources.get(cell(x, y))!.kind !== 'crop')
+      return { type: 'tile', id: cell(x, y) }
     best = 1.35
     for (const b of w.buildings) {
       const d = distance({ x: b.x, y: b.y - 0.51 }, p)

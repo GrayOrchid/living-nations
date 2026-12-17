@@ -1,3 +1,4 @@
+import { restoreSnapshot } from '../sim/migrate'
 import type { World } from '../sim/model'
 export type Slot = 'manual' | 'auto'
 function open() {
@@ -31,8 +32,11 @@ export async function load(slot: Slot) {
     req.onsuccess = () => {
       db.close()
       const w = req.result
-      if (w && w.version !== 1) reject(new Error('version'))
-      else resolve(w)
+      try {
+        resolve(w ? restoreSnapshot(w) : undefined)
+      } catch (e) {
+        reject(e)
+      }
     }
     req.onerror = () => {
       db.close()

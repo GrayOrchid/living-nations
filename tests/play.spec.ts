@@ -18,6 +18,9 @@ test.describe('desktop', () => {
     await expect(p.locator('.side')).toContainText('Наука')
     await p.locator('.side .link').last().click()
     await expect(p.locator('.side')).toContainText('Голод')
+    await expect(p.locator('.assignment')).toContainText('Текущая задача')
+    await expect(p.locator('.skill')).toHaveCount(9)
+    await expect(p.locator('.cargo')).toContainText('/ 8')
     await click('Закрыть')
     await click('Жители')
     await at(55, 46)
@@ -28,6 +31,8 @@ test.describe('desktop', () => {
     await click('Осмотр')
     await at(55, 41.2)
     await expect(p.locator('.side h2')).toContainText('Дом')
+    await expect(p.locator('.assignment')).toContainText('Строительная площадка')
+    await expect(p.locator('.assignment')).toContainText('0 / 12')
     await click('Поселение')
     await at(78, 39)
     await expect(p.locator('.side h2')).toContainText('Солейн')
@@ -55,6 +60,47 @@ test.describe('desktop', () => {
     await click('Журнал мира')
     await expect(p.locator('.event').first()).toBeVisible()
   })
+  test('saving an active resource reservation and restoring its cargo and route', async ({
+    page: p,
+  }) => {
+    await button(p, '×5').click()
+    await p.waitForFunction(
+      () => document.querySelector('.date')?.textContent?.includes('День 2'),
+      null,
+      { timeout: 15000 },
+    )
+    await button(p, 'Пауза').click()
+    await button(p, 'Сохранить').click()
+    await expect(p.getByRole('status')).toContainText('Мир сохранён')
+    const data = await p.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((res) => {
+        const open = indexedDB.open('living-nations')
+        open.onsuccess = () => res(open.result)
+      })
+      const request = db.transaction('worlds').objectStore('worlds').get('manual')
+      return await new Promise<number[]>((resolve) => {
+        request.onsuccess = () => {
+          const w = request.result
+          resolve([
+            w.version,
+            w.sources.size,
+            w.locks.size,
+            w.people.filter((a: { route: number[] }) => a.route.length > 0).length,
+          ])
+          db.close()
+        }
+      })
+    })
+    expect(data[0]).toBe(2)
+    expect(data[1]).toBeGreaterThan(100)
+    expect(data[2]).toBeGreaterThan(0)
+    expect(data[3]).toBeGreaterThan(0)
+    await button(p, 'Настройки').click()
+    await button(p, 'Загрузить мир').click()
+    await button(p, 'Загрузить').click()
+    await expect(p.getByRole('status')).toHaveText('Мир загружен')
+    await expect(p.locator('.date')).toContainText('День 2')
+  })
   test('offline restart with all app assets cached', async ({ page, context }) => {
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
@@ -77,6 +123,12 @@ test.describe('touch', () => {
     await button(p, 'Пауза').tap()
     await p.locator('#tag0').tap()
     await expect(p.locator('.side')).toContainText('Запасы')
+    await button(p, 'Закрыть').tap()
+    await button(p, 'Постройки').tap()
+    await p.touchscreen.tap(195, 348)
+    await button(p, 'Осмотр').tap()
+    await p.touchscreen.tap(195, 348)
+    await expect(p.locator('.assignment')).toContainText('Строительная площадка')
     await button(p, 'Закрыть').tap()
     await button(p, 'Жители').tap()
     await p.touchscreen.tap(195, 422)

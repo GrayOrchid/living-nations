@@ -5,6 +5,11 @@ import {
   PEAK,
   FOREST,
   YEAR,
+  goods,
+  costOf,
+  emptyStock,
+  idleTask,
+  jobs,
   DAY,
   colors,
   cell,
@@ -22,7 +27,8 @@ import {
   type World,
   type Person,
 } from './model'
-import { geography } from './map'
+import { ledger, seedSources, seedCell, removeSource } from './resources'
+import { hash, geography } from './map'
 import { indexFor } from './paths'
 const names = ['Лазурия', 'Арден', 'Виола', 'Солейн', 'Мерис', 'Тилия', 'Линден', 'Орвис']
 const first =
@@ -33,9 +39,29 @@ const last =
   'Берег Брук Клен Ривер Лин Фрост Вейл Шум Рэйн Роща Фокс Берри Блан Соль Ли Озёр Блик Родник'.split(
     ' ',
   )
+export function profile(id: number, seed: number, job: number, tick: number) {
+  const favorite = [0, 1, 2, 3, 5, 6, 7, 8, 9][Math.floor(hash(id, 2, seed) * 9)]
+  const skills = jobs.map((_, k) =>
+    k === 4 || k === 10 || job === 4
+      ? 0
+      : Math.floor(hash(id, k + 31, seed) * 12) + (k === job ? 17 : 0),
+  )
+  return {
+    favorite,
+    skills,
+    trait: Math.floor(hash(id, 4, seed) * 4),
+    home: -1,
+    completed: 0,
+    task: idleTask(tick, id % 18),
+  }
+}
 export function resident(w: World, n: Nation, p: Point, child = false) {
   const choice = (a: string[]) => a[Math.floor(random(w) * a.length)]
+  const job = child
+    ? 4
+    : [0, 1, 2, 3, 5, 6, 7, 8, 9, 10][w.people.filter((a) => a.nation === n.id).length % 10]
   const u: Person = {
+    ...profile(w.serial, w.seed, job, w.tick),
     id: w.serial++,
     nation: n.id,
     x: p.x,
@@ -45,13 +71,12 @@ export function resident(w: World, n: Nation, p: Point, child = false) {
     health: 100,
     hunger: random(w) * 42,
     energy: 65 + random(w) * 35,
-    job: child ? 4 : [0, 1, 0, 2, 0, 3][w.people.filter((a) => a.nation === n.id).length % 6],
+    job,
     appetite: 0.82 + random(w) * 0.36,
     stamina: 0.82 + random(w) * 0.36,
-    activity: child ? 'Отдыхает' : 'Готовится к работе',
+
     route: [],
-    target: -1,
-    wait: Math.floor(random(w) * 24),
+
     load: 0,
     resource: 'food',
   }
@@ -59,13 +84,24 @@ export function resident(w: World, n: Nation, p: Point, child = false) {
   return u
 }
 export function construct(w: World, n: Nation, kind: Kind, p: Point, free = false) {
-  const cost = buildings[kind]
-  if (!free) {
-    n.wood -= cost.wood
-    n.stone -= cost.stone
-    event(w, n, 'Постройка завершена · ' + cost.name)
+  const b: import('./model').Building = {
+    id: w.serial++,
+    x: p.x,
+    y: p.y,
+    nation: n.id,
+    kind,
+    built: free ? w.tick : -1,
   }
-  const b = { id: w.serial++, x: p.x, y: p.y, nation: n.id, kind, built: w.tick }
+  if (!free) {
+    b.site = {
+      delivered: emptyStock(),
+      masonry: 0,
+      work: 0,
+      total: kind === 'farm' ? 45 : kind === 'house' ? 90 : 135,
+    }
+    removeSource(w, cell(p.x, p.y))
+    event(w, n, 'Начата стройка · ' + buildings[kind].name)
+  }
   w.buildings.push(b)
   w.revision++
   return b
@@ -87,10 +123,11 @@ function found(w: World, p: Point, initial = false) {
     culture: 0,
     output: 0,
     nextBirth: w.tick + DAY * (2 + (id % 3)),
-    labor: 0,
+    ore: 0,
   }
   w.nations.push(n)
-  construct(w, n, 'hall', n, true)
+  for (const k of goods) w.accounting.introduced[k] += n[k]
+  construct(w, n, 'hall', n, initial)
   const layouts: [number, number, Kind][][] = [
     [
       [-3, -1, 'house'],
@@ -132,7 +169,7 @@ function found(w: World, p: Point, initial = false) {
   else
     for (const kind of ['house', 'farm'] as const) {
       const spot = d.open.find((i) => spaced(w, pos(i)))
-      if (spot !== undefined) construct(w, n, kind, pos(spot), true)
+      if (spot !== undefined) construct(w, n, kind, pos(spot))
     }
   for (let i = 0; i < (initial ? [16, 14, 12][id] : 6); i++) {
     const spot = d.open[Math.floor(random(w) * Math.min(d.open.length, 65))]
@@ -142,7 +179,11 @@ function found(w: World, p: Point, initial = false) {
 }
 export function createWorld(seed = 8104): World {
   const w: World = {
-    version: 1,
+    version: 2,
+    sources: new Map(),
+    locks: new Map(),
+    natureRevision: 0,
+    accounting: ledger(),
     seed,
     rng: seed || 1,
     tick: 0,
@@ -152,7 +193,7 @@ export function createWorld(seed = 8104): World {
     people: [],
     buildings: [],
     events: [],
-    regrowth: [],
+
     revision: 0,
   }
   const sites = geography(w)
@@ -172,7 +213,20 @@ export function createWorld(seed = 8104): World {
       w.revision++
     }
   }
+  seedSources(w)
+  w.revision++
   return w
+}
+export function available(w: World, n: Nation) {
+  const stock = { food: n.food, wood: n.wood, stone: n.stone, ore: n.ore }
+  for (const b of w.buildings)
+    if (b.nation === n.id && b.site) {
+      const cost = costOf(b.kind)
+      for (const k of goods) stock[k] -= cost[k] - b.site.delivered[k]
+    }
+  for (const a of w.people)
+    if (a.nation === n.id && a.task.action === 'supply') stock[a.resource] += a.load
+  return stock
 }
 export function canPlace(w: World, c: Command): string {
   const { x, y } = c
@@ -202,21 +256,32 @@ export function canPlace(w: World, c: Command): string {
         if (Math.abs(x - p.x) <= 3 && Math.abs(y - p.y) <= 3 && land(w.tiles[k])) connected.add(k)
       }
     }
-    return connected.size < 30 || plots.length < 2 ? 'Нужно больше места на равнине' : ''
+    if (connected.size < 30 || plots.length < 2) return 'Нужно больше места на равнине'
+    const candidate = { ...w.nations[0], x, y, id: w.nations.length }
+    const preview = indexFor({ ...w, nations: [...w.nations, candidate] })
+    for (const b of w.buildings) {
+      const j = cell(b.x, b.y)
+      if (ix.owner[j] === b.nation && preview.owner[j] !== b.nation)
+        return 'Новая граница отрежет постройку от поселения'
+    }
+    return ''
   }
   const n = w.nations[ix.owner[i]]
   if (!n) return 'Выберите место внутри границ поселения'
   if (c.type === 'add') return ''
   if (w.tiles[i] !== PLAIN) return 'Для строительства нужна равнина'
   if (!spaced(w, c, 2.2)) return 'Слишком близко к постройке'
-  const cost = buildings[c.kind]
-  if (n.wood < cost.wood || n.stone < cost.stone)
-    return n.name + ' — мало материалов. Нужно ' + cost.wood + ' дерева и ' + cost.stone + ' камня'
+  if (w.locks.has(i)) return 'Участок занят работником'
+  const cost = costOf(c.kind),
+    stock = available(w, n)
+  if (goods.some((k) => cost[k] > 0 && stock[k] < cost[k]))
+    return n.name + ' — материалы закончились или нужны другим стройкам'
   if (c.kind === 'mill' && w.buildings.some((b) => b.nation === n.id && b.kind === 'mill'))
     return 'Здесь уже есть мельница'
   return ''
 }
 export function apply(w: World, c: Command) {
+  const changedCells = new Set<number>()
   const error = canPlace(w, c)
   if (error) return error
   const ix = indexFor(w),
@@ -236,31 +301,40 @@ export function apply(w: World, c: Command) {
         if (!inside(x, y) || distance(c, { x, y }) > c.radius + 0.25) continue
         const i = cell(x, y)
         if (blocked.has(i) || w.tiles[i] === c.terrain) continue
+        changedCells.add(i)
+        removeSource(w, i)
         w.tiles[i] = c.terrain
-        w.regrowth = w.regrowth.filter((r) => r.i !== i)
+        seedCell(w, i)
         changed = true
       }
     if (!changed) return 'Клетки заняты или уже имеют этот рельеф'
     w.revision++
+  }
+  if (c.type === 'paint' || c.type === 'found') {
     const updated = indexFor(w)
     for (const a of w.people) {
-      const at = cell(Math.round(a.x), Math.round(a.y))
+      const t = a.task,
+        at = cell(Math.round(a.x), Math.round(a.y))
+      if (a.home >= 0 && updated.owner[a.home] !== a.nation) a.home = -1
       if (
         updated.owner[at] !== a.nation ||
-        a.route.some((i) => !land(w.tiles[i])) ||
-        (a.target !== -1 && !land(w.tiles[a.target]))
+        a.route.some((i) => updated.owner[i] !== a.nation) ||
+        (t.destination >= 0 && updated.owner[t.destination] !== a.nation) ||
+        (t.lock &&
+          (changedCells.has(t.target) ||
+            (updated.owner[t.target] >= 0 && updated.owner[t.target] !== a.nation)))
       ) {
+        if (t.lock) w.locks.delete(t.target)
         a.route = []
-        a.target = -1
-        if (updated.owner[at] !== a.nation) a.activity = 'Отрезан от поселения'
+        a.task = idleTask(w.tick, 2, 'Проверяю новый маршрут')
       }
     }
   }
   return ''
 }
 export function resourceHint(terrain: number) {
-  if (terrain === PEAK) return 'Жители добывают камень у подножия.'
-  if (terrain === FOREST) return 'Источник древесины и дикорастущих плодов.'
+  if (terrain === PEAK) return 'У подножия встречаются камень и руда.'
+  if (terrain === FOREST) return 'Здесь растут деревья.'
   if (terrain === PLAIN) return 'Подходит для домов, полей и дорог.'
   return 'Водная преграда ограничивает пути жителей.'
 }

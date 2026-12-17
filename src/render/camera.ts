@@ -50,6 +50,8 @@ export class Camera {
     const fingers = new Map<number, Point>()
     let origin: Point | null = null
     canvas.oncontextmenu = (e) => e.preventDefault()
+    // Pointerup opens the inspector. Don't let a compatibility click hit its new buttons.
+    canvas.addEventListener('touchend', (e) => e.preventDefault(), { passive: false })
     canvas.onwheel = (e) => {
       e.preventDefault()
       this.scale(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY)

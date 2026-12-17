@@ -45,6 +45,7 @@ import {
 import { indexFor } from '../sim/paths'
 import { createWorld, resourceHint } from '../sim/world'
 import { icon, type IconName } from '../render/icons'
+import { Character, BuildingStatus, SourceDetails, Stockpile } from './Life'
 import './app.css'
 const tools: [Tool, string][] = [
   ['inspect', 'Осмотр'],
@@ -152,19 +153,6 @@ function NationLink({ n, g }: { n: Nation; g: Game }) {
     </button>
   )
 }
-function Meter({ name, value, color }: { name: string; value: number; color: string }) {
-  return (
-    <div className="meter">
-      <div>
-        {name}
-        <b>{Math.round(value)}%</b>
-      </div>
-      <i>
-        <em style={{ width: value + '%', background: color }} />
-      </i>
-    </div>
-  )
-}
 function Info({ g, w }: { g: Game; w: World }) {
   const sel = g.view.selected!
   const n = w.nations[sel.id]
@@ -197,15 +185,8 @@ function Info({ g, w }: { g: Game; w: World }) {
           <MapPin size={18} />
           Показать на карте
         </button>
-        <h3>Запасы</h3>
-        <div className="totals">
-          {(['food', 'wood', 'stone'] as const).map((k, i) => (
-            <span title={['Еда', 'Древесина', 'Камень'][i]} key={k}>
-              {pic(k, 25)}
-              {n[k]}
-            </span>
-          ))}
-        </div>
+        <h3>Запасы на складе</h3>
+        <Stockpile w={w} id={n.id} />
         <h3>Развитие</h3>
         <div className="row">
           Наука<b>{n.science.toFixed(1)}</b>
@@ -217,7 +198,7 @@ function Info({ g, w }: { g: Game; w: World }) {
           Экономика · добыто единиц<b>{n.output}</b>
         </div>
         <p>Наука повышает урожайность. Культура растёт, когда людям хватает еды и жилья.</p>
-        <h3>Постройки · {s.list.length}</h3>
+        <h3>Здания и стройки · {s.list.length}</h3>
         {s.list.map((b) => (
           <button
             key={b.id}
@@ -226,6 +207,7 @@ function Info({ g, w }: { g: Game; w: World }) {
           >
             {pic(b.kind, 23)}
             {buildings[b.kind].name}
+            {b.site ? ' · стройка' : ''}
             <b>
               {b.x}, {b.y}
             </b>
@@ -256,10 +238,14 @@ function Info({ g, w }: { g: Game; w: World }) {
           {def.name}
         </h2>
         <NationLink n={w.nations[b.nation]} g={g} />
+        <BuildingStatus w={w} b={b} />
+        {b.kind === 'hall' && <Stockpile w={w} id={b.nation} />}
         <p>{def.info}</p>
-        <div className="row">
-          Построено<b>{date(b.built)}</b>
-        </div>
+        {!b.site && (
+          <div className="row">
+            Построено<b>{date(b.built)}</b>
+          </div>
+        )}
         <div className="row">
           Координаты
           <b>
@@ -283,38 +269,7 @@ function Info({ g, w }: { g: Game; w: World }) {
   if (sel.type === 'person') {
     const a = w.people.find((o) => o.id === sel.id)
     if (!a) return <h2>Житель умер</h2>
-    return (
-      <>
-        <h2>
-          {pic('add', 32)}
-          {a.name}
-        </h2>
-        <NationLink n={w.nations[a.nation]} g={g} />
-        <div className="row">
-          Возраст, лет<b>{Math.floor(a.age / YEAR)}</b>
-        </div>
-        <div className="row">
-          Профессия<b>{jobs[a.job]}</b>
-        </div>
-        <div className="row">
-          Сейчас<b>{a.route.length && a.target >= 0 ? 'В пути' : a.activity}</b>
-        </div>
-        <Meter name="Здоровье" value={a.health} color="#72d78b" />
-        <Meter name="Голод" value={a.hunger} color="#ffa360" />
-        <Meter name="Энергия" value={a.energy} color="#6eb9ff" />
-        <button
-          className="row link"
-          onClick={() => {
-            g.view.camera.focus(a)
-            g.view.camera.zoom = 3
-            g.show(null)
-          }}
-        >
-          <MapPin size={17} />
-          Показать на карте
-        </button>
-      </>
-    )
+    return <Character a={a} g={g} />
   }
   const { x, y } = pos(sel.id),
     tile = w.tiles[sel.id],
@@ -323,6 +278,7 @@ function Info({ g, w }: { g: Game; w: World }) {
     <>
       <h2>{landNames[tile]}</h2>
       {owner ? <NationLink n={owner} g={g} /> : <p>Свободная территория</p>}
+      <SourceDetails w={w} i={sel.id} />
       <p>{resourceHint(tile)}</p>
       <div className="row">
         Координаты
@@ -447,7 +403,7 @@ function Side({ g }: { g: Game }) {
             <br />
             Автосохранение каждые 30 секунд
             <br />
-            Living Nations · v0.1.0
+            Living Nations · v0.2.0
           </p>
         </>
       )}
@@ -473,8 +429,13 @@ function Side({ g }: { g: Game }) {
             На клавиатуре работают стрелки, WASD, пробел и Esc.
           </p>
           <p>
-            Стройте на равнине в пределах цветной границы. Лес даёт дерево, горы — камень. Для роста
-            нужны еда и свободные места в домах. Новые нации можно основать вдали от ратуш.
+            Стройте на равнине внутри границ. Выберите площадку, чтобы увидеть доставку материалов и
+            работу строителей. Для роста нужны еда и свободные места в домах. Новые нации можно
+            основать вдали от ратуш.
+          </p>
+          <p>
+            Посмотрите на дерево, куст, валуны, руду или рыбу, чтобы узнать остаток. Камень и руда
+            исчерпаемы. Урожай зависит от посева. Жители сами меняют работу при нехватке еды.
           </p>
           <p>
             Один день длится {DAY / 10} секунд на обычной скорости. В году {YEAR / DAY} дней.
@@ -512,8 +473,9 @@ function Editor({ g }: { g: Game }) {
           </div>
           <div className="description">{cost.info}</div>
           <div className="hint">
-            {pic('wood', 22)} {cost.wood} {pic('stone', 22)} {cost.stone} · Выберите место в
-            границах нации
+            {pic('wood', 22)} {cost.wood} {pic('stone', 22)} {cost.stone}
+            {g.kind === 'school' ? ' + 2 руды' : g.kind === 'farm' ? ' + 1 еды' : ''} · В границах
+            нации
           </div>
         </>
       ) : g.tool === 'paint' ? (

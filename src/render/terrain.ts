@@ -1,8 +1,8 @@
-import { W, H, PEAK, FOREST, cell, water, pos, type World } from '../sim/model'
+import { W, H, PEAK, cell, water, pos, type World } from '../sim/model'
 import { indexFor, path } from '../sim/paths'
-import { noise } from '../sim/map'
+import { hash, noise } from '../sim/map'
 import { surface, rng, box, oval, line, type Ctx } from './pixel'
-import { pine, oak, rock, mountain } from './nature'
+import { mountain } from './nature'
 export const T = 12
 export const px = (i: number) => Math.round(i * T + T / 2)
 const width = W * T,
@@ -206,8 +206,7 @@ function roads(w: World, c: Ctx) {
   }
 }
 export function decor(w: World) {
-  const c = surface(width, height),
-    r = rng(w.seed + 3)
+  const c = surface(width, height)
   roads(w, c)
   const blocked = new Set<number>()
   for (const b of w.buildings) {
@@ -218,6 +217,7 @@ export function decor(w: World) {
     for (let x = 1; x < W - 1; x++) {
       const i = cell(x, y),
         tile = w.tiles[i],
+        r = rng(Math.floor(hash(x, y, w.seed + 3) * 1e9)),
         a = px(x) + Math.floor(r() * 9) - 4,
         b = px(y) + Math.floor(r() * 7) - 2,
         seed = Math.floor(r() * 123455)
@@ -229,21 +229,7 @@ export function decor(w: World) {
           mountain(c, a, b, seed, h)
           for (let v = 0; v <= Math.floor(h / 20); v++)
             for (let u = -1; u <= 1; u++) peaks.add(i + u + W * v)
-        } else if (!peaks.has(i)) rock(c, a, b, 3 + Math.floor(r() * 4))
-      } else if (tile === FOREST) {
-        oval(c, '#427e3a58', a, b, 9, 4)
-        if (water(w.tiles[i - W]) || water(w.tiles[i - W * 2])) {
-          if (r() < 0.7) oak(c, a, b + 4, seed, 0.59)
-          continue
         }
-        const deciduous = noise(x / 7, y / 7, w.seed + 61) + r() * 0.33 > 0.85
-        if (r() < 0.88) (deciduous ? oak : pine)(c, a, b + 3, seed, 0.8 + r() * 0.52)
-        else rock(c, a, b + 3, 2)
-      } else if (r() < 0.028) rock(c, a, b, 2 + Math.floor(r() * 2))
-      else if (r() < 0.048) {
-        oval(c, '#3f8333', a, b, 3, 2)
-        oval(c, '#65ab2b', a - 1, b - 1, 2, 1)
-        box(c, '#bfe04a', a - 2, b - 2, 2)
       }
     }
   return c.canvas

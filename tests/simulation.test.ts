@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWorld, apply, spaced } from '../src/sim/world'
+import { createWorld, apply, spaced, available } from '../src/sim/world'
 import { step } from '../src/sim/step'
 import { cell, DAY, pos, land, stats } from '../src/sim/model'
 import { indexFor } from '../src/sim/paths'
@@ -35,10 +35,28 @@ test('commands protect occupied cells and account for construction costs', () =>
   assert.ok(land(w.tiles[cell(x, y)]))
   const i = indexFor(w).districts[0].open.find((i) => spaced(w, pos(i)))!
   assert.equal(apply(w, { type: 'build', kind: 'house', ...pos(i) }), '')
-  assert.equal(n.wood, 24)
+  assert.equal(n.wood, 36)
+  assert.equal(available(w, n).wood, 24)
+  const b = w.buildings.at(-1)!
+  assert.ok(b.site)
+  assert.equal(b.site.work, 0)
+  assert.equal(stats(w, n).capacity, 20)
   assert.ok(apply(w, { type: 'build', kind: 'house', ...pos(i) }))
   assert.equal(apply(w, { type: 'add', x, y }), '')
   assert.equal(w.people.length, 43)
+  let haul = false,
+    masonry = false,
+    build = false
+  for (let t = 0; t < DAY * 18 && b.site; t++) {
+    step(w)
+    haul ||= w.people.some((a) => a.task.action === 'supply' && a.task.target === i && a.load > 0)
+    masonry ||= !!b.site?.masonry
+    build ||= !!b.site?.work
+    if (b.site?.work) assert.deepEqual(b.site.delivered, { food: 0, wood: 12, stone: 4, ore: 0 })
+  }
+  assert.ok(haul && masonry && build)
+  assert.equal(b.site, undefined)
+  assert.equal(stats(w, n).capacity, 24)
 })
 test('settlements have reachable resources, intact buildings and water on varied maps', () => {
   for (const seed of [0, 1, 5, 16, 17, 18, 23, 31, 42, 87, 23456, 4294967295]) {
@@ -55,7 +73,7 @@ test('new settlement can feed its people, isolated workers lose access to food',
   const w = createWorld()
   assert.equal(apply(w, { type: 'found', x: 78, y: 39 }), '')
   const n = w.nations[3]
-  assert.equal(stats(w, n).farms, 1)
+  assert.equal(stats(w, n).farms, 0)
   const a = w.people[0]
   const point = { x: 55, y: 42 }
   a.x = point.x
@@ -72,5 +90,7 @@ test('new settlement can feed its people, isolated workers lose access to food',
   a.hunger = 99
   for (let i = 0; i < DAY * 3; i++) step(w)
   assert.ok(a.health < 100)
+  for (let i = 0; i < DAY * 12; i++) step(w)
   assert.ok(n.output > 0)
+  assert.equal(stats(w, n).farms, 1)
 })

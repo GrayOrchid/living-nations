@@ -846,3 +846,146 @@ form .row button {
     display: none;
   }
 }
+.stockpile {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.stockpile span,
+.cargo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 7px;
+  background: #121e30;
+  padding: 6px 8px;
+  min-height: 36px;
+  font-size: 12px;
+}
+.stockpile b,
+.cargo b {
+  color: #ffdc91;
+  margin-left: auto;
+  font-size: 14px;
+}
+.stockpile img[width='32'] {
+  margin: -8px -5px -3px -6px;
+}
+.person header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.portrait {
+  display: grid;
+  place-items: center;
+  min-width: 60px;
+  height: 68px;
+  border: 2px solid var(--nation);
+  background: linear-gradient(160deg, #415778, #1a293d);
+  border-radius: 8px;
+}
+.person header h2 {
+  margin-bottom: 3px;
+  font-size: 19px;
+}
+.person header strong {
+  font-size: 13px;
+  color: #ffdb92;
+}
+.home-link {
+  font-size: 13px;
+  margin-top: 3px;
+  gap: 4px;
+  color: #cadbf1;
+}
+.home-link .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.home-link svg {
+  width: 14px;
+  height: 14px;
+}
+.assignment {
+  background: #121e30;
+  padding: 12px 14px;
+  border: 1px solid #394d69;
+  box-shadow: inset 0 2px #0e1726;
+  border-radius: 9px;
+  margin: 12px 0;
+}
+.assignment small {
+  display: block;
+  color: #aabed9;
+  font-weight: 800;
+  font-size: 12px;
+}
+.assignment > strong {
+  display: block;
+  color: var(--gold);
+  font-size: 16px;
+  margin-top: 3px;
+}
+.assignment p {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.assignment progress {
+  width: 100%;
+  margin-top: 7px;
+  accent-color: var(--gold);
+  height: 9px;
+}
+.person .meter {
+  margin: 9px 0 12px;
+  font-size: 13px;
+}
+.person .meter i,
+.person .meter em {
+  height: 6px;
+}
+.cargo {
+  background: #304058;
+  gap: 9px;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+.cargo svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gold);
+}
+.detail,
+.skill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 5px 0;
+  gap: 10px;
+}
+.detail span {
+  color: #c6d5e9;
+  font-weight: 700;
+}
+.skill progress {
+  margin-left: auto;
+  width: 33%;
+  height: 8px;
+  accent-color: #7dc3fc;
+}
+.skill b {
+  width: 24px;
+  text-align: right;
+}
+.skill.practicing {
+  color: var(--gold);
+}
+@media (max-width: 365px) {
+  .stockpile {
+    grid-template-columns: 1fr;
+  }
+}
