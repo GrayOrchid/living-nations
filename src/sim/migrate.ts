@@ -1,17 +1,33 @@
+import { economy } from './economy/types'
+import { openTown } from './economy/market'
 import { DAY, FOREST, goods, counters, jobs, YEAR, CHILD, type World } from './model'
 import { profile, institutions } from './world'
 import { ledger, seedSources, addHerbs } from './resources'
 import { indexFor } from './paths'
 import { identity } from './life'
 
+function upgrade(w: World) {
+  w.version = 4
+  w.economy = economy()
+  for (const a of [...w.people, ...w.archive.values()]) {
+    while (a.skills.length < jobs.length) a.skills.push(0)
+    while (a.practice.length < jobs.length) a.practice.push(0)
+  }
+  for (const n of w.nations) {
+    while (n.expertise.length < jobs.length) n.expertise.push(0)
+    openTown(w, n)
+  }
+  return w
+}
 // IndexedDB returns a fresh structured clone. Conversion never writes to the original slot.
 export function restoreSnapshot(value: unknown): World {
   const raw = value as { version: number; regrowth?: { i: number; at: number }[] }
-  if (raw.version === 3) return value as World
+  if (raw.version === 4) return value as World
+  if (raw.version === 3) return upgrade(value as World)
   if (raw.version !== 1 && raw.version !== 2) throw new Error('Неизвестный формат мира')
   const w = value as World
   const first = raw.version === 1
-  w.version = 3
+  w.version = 4
   w.archive = new Map()
   w.trips = []
   w.totals = counters()
@@ -58,5 +74,5 @@ export function restoreSnapshot(value: unknown): World {
     delete raw.regrowth
   } else addHerbs(w)
   w.revision++
-  return w
+  return upgrade(w)
 }

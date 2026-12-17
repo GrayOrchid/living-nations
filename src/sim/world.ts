@@ -1,6 +1,10 @@
+import { count } from './economy/ledger'
+import { economy } from './economy/types'
+import { openTown } from './economy/market'
 import { identity, invalidate, women } from './life'
 import {
   W,
+  water,
   H,
   PLAIN,
   PEAK,
@@ -32,7 +36,7 @@ import {
 } from './model'
 import { ledger, seedSources, seedCell, removeSource } from './resources'
 import { hash, geography } from './map'
-import { indexFor } from './paths'
+import { indexFor, neighbors } from './paths'
 const names = ['Лазурия', 'Арден', 'Виола', 'Солейн', 'Мерис', 'Тилия', 'Линден', 'Орвис']
 const first =
   'Мира Ян Леон Кира Лина Ник Марта Феликс Ника Адель Рафаэль Кай Флора Стефан Ева Лев Артур Анна Максим Вера Нина Олег Зоя Артём Алина София Руслан Вадим Ольга Тимур Илья Нора'.split(
@@ -153,6 +157,7 @@ export function found(w: World, p: Point, initial = false, pioneers = false) {
   for (const k of goods) w.accounting.introduced[k] += n[k]
   construct(w, n, 'hall', n, initial)
   if (pioneers) {
+    openTown(w, n, false)
     event(w, n, 'Переселенцы основали поселение')
     return n
   }
@@ -203,12 +208,14 @@ export function found(w: World, p: Point, initial = false, pioneers = false) {
     const spot = d.open[Math.floor(random(w) * Math.min(d.open.length, 65))]
     resident(w, n, spot !== undefined ? pos(spot) : n)
   }
+  openTown(w, n)
   event(w, n, 'Основано поселение')
   return n
 }
 export function createWorld(seed = 8104): World {
   const w: World = {
-    version: 3,
+    version: 4,
+    economy: economy(),
     archive: new Map(),
     trips: [],
     totals: counters(),
@@ -251,6 +258,8 @@ export function createWorld(seed = 8104): World {
 }
 export function available(w: World, n: Nation) {
   const stock = { food: n.food, wood: n.wood, stone: n.stone, ore: n.ore, herb: n.herb }
+  const store = w.economy.towns[n.id].public
+  stock.stone += count(store, 'blocks') + count(store, 'brick')
   for (const b of w.buildings)
     if (b.nation === n.id && b.site) {
       const cost = costOf(b.kind)
@@ -308,6 +317,7 @@ export function canPlace(w: World, c: Command): string {
     stock = available(w, n)
   if (goods.some((k) => cost[k] > 0 && stock[k] < cost[k]))
     return n.name + ' — материалы закончились или нужны другим стройкам'
+  if (c.kind === 'port' && !neighbors(i).some((j) => water(w.tiles[j]))) return 'Нужен берег'
   if (c.kind === 'clinic' && w.buildings.some((b) => b.nation === n.id && b.kind === 'clinic'))
     return 'Здесь уже есть лечебница'
   if (c.kind === 'mill' && w.buildings.some((b) => b.nation === n.id && b.kind === 'mill'))
@@ -347,7 +357,7 @@ export function apply(w: World, c: Command) {
   if (c.type === 'paint' || c.type === 'found') {
     const updated = indexFor(w)
     for (const a of w.people) {
-      if (a.trip) continue
+      if (a.trip || a.freight?.order.type === 'export') continue
       const t = a.task,
         at = cell(Math.round(a.x), Math.round(a.y))
       if (a.home >= 0 && updated.owner[a.home] !== a.nation) a.home = -1

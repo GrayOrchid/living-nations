@@ -1,3 +1,6 @@
+import { Economy, Property } from './Economy'
+import { workshops } from '../sim/economy/catalog'
+import { ChartNoAxesCombined } from 'lucide-react'
 import {
   useEffect,
   useRef,
@@ -167,6 +170,17 @@ function Info({ g, w }: { g: Game; w: World }) {
           <span className="dot" />
           {n.name}
         </h2>
+        <button
+          className="row link"
+          onClick={() => {
+            g.market = n.id
+            g.show('economy')
+          }}
+        >
+          <ChartNoAxesCombined />
+          Экономика поселения
+          <ChevronRight />
+        </button>
         <div className="totals">
           <span>
             {pic('people', 24)}
@@ -248,6 +262,7 @@ function Info({ g, w }: { g: Game; w: World }) {
         </h2>
         <NationLink n={w.nations[b.nation]} g={g} />
         <BuildingStatus w={w} b={b} />
+        <Property g={g} b={b} />
         {b.kind === 'hall' && <Stockpile w={w} id={b.nation} />}
         <p>{def.info}</p>
         {!b.site && (
@@ -339,12 +354,16 @@ function Side({ g }: { g: Game }) {
   const [borders, labels] = [g.view.bordersVisible, g.view.labels]
   return (
     <section
-      className={'side panel ' + (g.view.selected?.type === 'person' ? 'person-side' : '')}
+      className={
+        'side panel ' +
+        (p === 'economy' ? 'economy' : g.view.selected?.type === 'person' ? 'person-side' : '')
+      }
       aria-label="Информация"
     >
       <Btn cls="close" label="Закрыть" click={() => g.show(null)}>
         <X />
       </Btn>
+      {p === 'economy' && <Economy g={g} />}
       {p === 'selection' && <Info g={g} w={w} />}
       {p === 'nations' && (
         <>
@@ -415,7 +434,7 @@ function Side({ g }: { g: Game }) {
             <br />
             Автосохранение каждые 30 секунд
             <br />
-            Living Nations · v0.3.0
+            Living Nations · v0.3.1
           </p>
         </>
       )}
@@ -491,6 +510,24 @@ function Editor({ g }: { g: Game }) {
               </Btn>
             ))}
           </div>
+          <select
+            aria-label="Производственные здания"
+            className="industry"
+            value={g.kind in workshops ? g.kind : ''}
+            onChange={(ev) => {
+              g.kind = ev.currentTarget.value as keyof typeof workshops
+              g.update()
+            }}
+          >
+            <option value="" disabled>
+              Мастерские и порт…
+            </option>
+            {Object.entries(workshops).map(([id, k]) => (
+              <option key={id} value={id}>
+                {k.name}
+              </option>
+            ))}
+          </select>
           <div className="description">{cost.info}</div>
           <div className="hint">
             {pic('wood', 22)} {cost.wood} {pic('stone', 22)} {cost.stone}
@@ -627,6 +664,13 @@ export function App({ game: g }: { game: Game }) {
               ))}
             </div>
             <div className="system panel">
+              <Btn
+                label="Экономика"
+                on={g.panel === 'economy'}
+                click={() => g.show(g.panel === 'economy' ? null : 'economy')}
+              >
+                <ChartNoAxesCombined />
+              </Btn>
               <Btn
                 label="Журнал мира"
                 on={g.panel === 'events'}

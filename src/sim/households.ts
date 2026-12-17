@@ -171,6 +171,7 @@ export function births(w: World, n: Nation, people: Person[], capacity: number) 
       a.age > 45 * YEAR ||
       a.nextChild > w.tick ||
       a.trip ||
+      a.freight?.order.type === 'export' ||
       a.home < 0 ||
       a.condition ||
       a.children.length >= 4
@@ -180,6 +181,7 @@ export function births(w: World, n: Nation, people: Person[], capacity: number) 
     if (
       !b ||
       b.trip ||
+      b.freight?.order.type === 'export' ||
       a.home !== b.home ||
       a.nation !== b.nation ||
       b.condition ||

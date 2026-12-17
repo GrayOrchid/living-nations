@@ -27,7 +27,7 @@ test('100 days without intervention: inventory, exclusive work, movement and pro
       const a = w.accounting
       assert.equal(
         supply[k] + a.used[k] + a.consumed[k],
-        initial[k] + a.harvested[k],
+        initial[k] + w.economy.converted[k] + a.harvested[k],
         k + ' duplicated on transfer',
       )
     }
@@ -96,7 +96,7 @@ test('utility prioritizes food, sleep, scarcity and individual preferences', () 
   p.energy = 95
   n.food = 1
   p.job = 1
-  assert.ok(['fish', 'berry', 'crop', 'sow'].includes(next()))
+  assert.ok(['fish', 'berry', 'crop', 'sow', 'plow', 'water'].includes(next()))
   n.food = 150
   n.stone = 80
   n.ore = 80
@@ -169,7 +169,7 @@ test('terrain edits invalidate locks and keep carried goods, earlier saves migra
     version: 1,
     regrowth: [],
   })
-  assert.equal(migrated.version, 3)
+  assert.equal(migrated.version, 4)
   assert.equal(migrated.tick, w.tick)
   assert.equal(migrated.people.length, w.people.length)
   assert.ok(migrated.sources.size)

@@ -104,6 +104,10 @@ export function buildingArt(kind: Kind, col: string) {
     home(c, 8, y - 2, col, 32, 12)
     home(c, 15, y, col, 18, 16)
     flag(c, 23, 3, col, 13, 8)
+    box(c, wood, 31, 36, 14, 6)
+    for (let j = 0; j < 5; j++)
+      box(c, j % 2 ? '#f66339' : '#fff3bb', 30 + j * 3, 32, 3, 5 + (j % 2))
+    box(c, '#fcbd38', 33, 38, 10, 2)
   } else if (kind === 'clinic') {
     home(c, 9, y, '#2ca390', 30, 14)
     windowAt(c, 13, 28)
@@ -118,7 +122,43 @@ export function buildingArt(kind: Kind, col: string) {
     home(c, 10, y, col, 28, 13)
     windowAt(c, 16, y - 10)
     windowAt(c, 28, y - 10)
-  } else home(c, 14, y, col, 20, 10)
+  } else if (kind === 'house') home(c, 14, y, col, 20, 10)
+  else if (kind === 'port') {
+    for (let j = 0; j < 5; j++) {
+      box(c, wood, 7, 29 + j * 2, 34, 2)
+      box(c, light, 8, 29 + j * 2, 32)
+    }
+    home(c, 12, 34, col, 17, 9)
+    box(c, wood, 31, 9, 2, 24)
+    poly(c, '#fff5cd', 33, 11, 33, 28, 43, 28)
+    box(c, ink, 25, 30, 18, 4)
+    box(c, '#b1662d', 27, 31, 15, 2)
+  } else {
+    const roof = {
+      bakery: '#db7854',
+      loom: '#4ca595',
+      sawmill: '#bd7242',
+      smelter: '#60738c',
+      forge: '#ab5543',
+      kiln: '#c85535',
+      dairy: '#77a9cf',
+      yard: '#8c8a9b',
+      joinery: '#b78a54',
+    }[kind]
+    home(c, 11, y, roof, 25, 12)
+    box(c, ink, 15, 24, 17, 8)
+    for (let i = 0; i < 5; i++) box(c, i % 2 ? col : '#fff4d8', 16 + 3 * i, 25, 3, 5 + (i % 2))
+    if (['forge', 'smelter', 'kiln', 'bakery'].includes(kind)) {
+      box(c, ink, 29, 8, 6, 13)
+      box(c, '#9a4f3a', 30, 9, 4, 11)
+      box(c, ink, 28, 7, 8, 3)
+      box(c, '#ffbd50', 22, 36, 3, 3)
+    } else
+      for (let j = 0; j < 3; j++) {
+        box(c, ink, 8 + j * 2, 38 - j * 3, 11, 4)
+        box(c, kind === 'yard' ? '#adadbb' : '#e6b471', 9 + j * 2, 39 - j * 3, 9, 2)
+      }
+  }
   return c.canvas
 }
 export function sails(frame: number) {

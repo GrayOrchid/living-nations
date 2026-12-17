@@ -2,6 +2,7 @@ import { surface, box, line, oval, poly, type Ctx } from './pixel'
 import { pine, oak, mountain } from './nature'
 import { buildingArt, flag, villager } from './art'
 export type IconName =
+  | import('../sim/model').Kind
   | 'logo'
   | 'sun'
   | 'inspect'

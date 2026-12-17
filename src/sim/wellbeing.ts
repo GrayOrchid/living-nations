@@ -1,3 +1,4 @@
+import { indexFor } from './paths'
 import {
   DAY,
   YEAR,
@@ -27,7 +28,7 @@ export function needs(w: World, a: Person) {
   if (a.condition) a.health -= a.severity * 0.000045
 }
 export function dailyHealth(w: World, a: Person, n: Nation) {
-  const chill = cold(w.tick) ? (a.home < 0 ? 22 : 3) : 0
+  const chill = cold(w.tick) && !a.coat ? (a.home < 0 ? 22 : 3) : 0
   const years = a.age / YEAR,
     old = Math.max(0, years - 55)
   a.nutrition += ((a.hunger < 48 ? 95 : a.hunger < 72 ? 55 : 5) - a.nutrition) * 0.14
@@ -95,6 +96,8 @@ export function dailyHealth(w: World, a: Person, n: Nation) {
       work +
       company +
       rest +
+      (indexFor(w).buildingAt.get(a.home)?.furniture ? 4 : 0) -
+      Math.max(0, w.economy.towns[n.id].rates[0] - 14) * 0.45 +
       memories -
       chill * 0.4,
     0,

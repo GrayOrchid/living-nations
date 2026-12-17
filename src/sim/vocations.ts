@@ -1,3 +1,4 @@
+import { marketMeal } from './economy/farming'
 import {
   YEAR,
   DOCTOR,
@@ -59,14 +60,22 @@ export function finishLife(w: World, a: Person, n: Nation, t: Task, ix: Index) {
     case 'provision': {
       if (a.home < 0 || a.load || !n.food || ix.owner[a.home] !== n.id) return false
       a.resource = 'food'
-      a.load = Math.min(4, n.food)
+      a.load = Math.min(4, n.food, 8 - (ix.buildingAt.get(a.home)?.pantry ?? 0))
+      if (a.load <= 0) {
+        a.load = 0
+        return false
+      }
+      while (a.load && !marketMeal(w, n, a, a.load)) a.load--
+      if (!a.load) return false
       n.food -= a.load
       return true
     }
     case 'deliver':
       if (!home || home.kind !== 'house' || a.resource !== 'food' || !a.load) return false
-      home.pantry = (home.pantry ?? 0) + a.load
-      a.load = 0
+      if (!home.pantry) home.stored = w.tick
+      const amount = Math.min(a.load, 8 - (home.pantry ?? 0))
+      home.pantry = (home.pantry ?? 0) + amount
+      a.load -= amount
       return true
     case 'care': {
       const p = directory(w).active.get(t.target)
@@ -96,6 +105,7 @@ export function finishLife(w: World, a: Person, n: Nation, t: Task, ix: Index) {
       if (n.herb < 1 || ix.districts[n.id].clinic !== i) return false
       n.herb--
       w.accounting.consumed.herb++
+      w.economy.towns[n.id].used.herb++
       n.remedies++
       w.totals.prepared++
       return true

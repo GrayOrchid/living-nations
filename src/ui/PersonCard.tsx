@@ -1,3 +1,5 @@
+import { balance, person, purse } from '../sim/economy/ledger'
+import { catalog } from '../sim/economy/catalog'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Bookmark,
@@ -190,10 +192,18 @@ export function Character({ a, g }: Props) {
   const cargo = (
     <div className="cargo">
       <Package size={18} />
-      <span>{a.load ? goodNames[a.resource] : 'Инвентарь пуст'}</span>
-      <b>
-        {a.load} / {BAG}
-      </b>
+      <span>
+        {a.freight
+          ? a.freight.lot.q
+            ? catalog[a.freight.lot.k].name
+            : 'Обратный путь'
+          : a.crop
+            ? catalog[a.crop].name
+            : a.load
+              ? goodNames[a.resource]
+              : 'Инвентарь пуст'}
+      </span>
+      <b>{a.freight ? a.freight.lot.q + ' ед.' : a.load + ' / ' + BAG}</b>
     </div>
   )
   const housing = detail(
@@ -451,7 +461,27 @@ export function Character({ a, g }: Props) {
         {tab === 9 && (
           <>
             {cargo}
-            {detail('Свободное место', BAG - a.load)}
+            {!a.freight && detail('Свободное место', BAG - a.load)}
+            {a.freight?.order.type === 'export' && detail('Провизия', a.freight.provisions)}
+            {a.freight &&
+              detail(
+                'Перевозка',
+                a.freight.ship ? 'Через порт' : a.freight.order.horse ? 'Повозка' : 'Пешком',
+              )}
+            {a.freight &&
+              detail(
+                'Стоимость партии',
+                a.freight.lot.q * w.economy.towns[a.nation].prices[a.freight.lot.k],
+              )}
+            {a.freight &&
+              detail('Вес груза', a.freight.lot.q * catalog[a.freight.lot.k].kg + ' кг')}
+            {detail('Личные деньги', balance(w, person(a.id)))}
+            {detail('Доступно семье', purse(w, a))}
+            {detail('Последняя ставка', a.wage ?? '—')}
+            {detail(
+              'В собственности',
+              w.buildings.filter((b) => b.owner === a.id).length + ' участков',
+            )}
             {!dead && detail('Семейный запас', pantry + ' ед. еды')}
             <Assignment a={a} g={g} />
           </>

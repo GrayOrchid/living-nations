@@ -1,3 +1,5 @@
+import { workshops, professions, type Crop } from './economy/catalog'
+import type { economy, Freight, Order, Plot } from './economy/types'
 import type { Identity, Journey } from './life'
 export const W = 152,
   H = 104,
@@ -37,6 +39,7 @@ export const jobs = [
   'Врач',
   'Учитель',
   'Староста',
+  ...professions,
 ]
 export const DOCTOR = 11,
   TEACHER = 12,
@@ -84,6 +87,9 @@ export interface Source {
   ready: number
 }
 export const actions = {
+  contract: 'Выполняет заказ',
+  plow: 'Готовит землю',
+  water: 'Поливает посадки',
   idle: 'Ищет занятие',
   walk: 'Прогуливается',
   play: 'Играет',
@@ -126,6 +132,7 @@ export interface Task {
   duration: number
   remaining: number
   start: number
+  order?: Order
   lock: boolean
 }
 export const traits = ['Домосед', 'Непоседа', 'Трудолюбивый', 'Бережливый']
@@ -142,6 +149,7 @@ export function costOf(kind: Kind): Stock {
 export const MAX_SKILL = 100
 
 export const buildings = {
+  ...workshops,
   hall: {
     name: 'Ратуша',
     wood: 10,
@@ -159,7 +167,7 @@ export const buildings = {
     name: 'Мельница',
     wood: 20,
     stone: 10,
-    info: 'Увеличивает базовый выход еды с поля с 4 до 5. Достаточно одной мельницы.',
+    info: 'Перерабатывает пшеницу в муку и сокращает потери при сборе урожая.',
   },
   clinic: {
     name: 'Лечебница',
@@ -209,6 +217,10 @@ export interface Building extends Point {
   kind: Kind
   built: number
   pantry?: number
+  owner?: number
+  plot?: Plot
+  furniture?: number
+  stored?: number
   site?: Site
 }
 export interface Person extends Point, Identity {
@@ -231,6 +243,12 @@ export interface Person extends Point, Identity {
   trait: number
   home: number
   completed: number
+  crop?: Crop
+  freight?: Freight
+  coat?: number
+  wage?: number
+  employer?: number
+  shopping?: number
 }
 export const idleTask = (
   start: number,
@@ -265,7 +283,8 @@ export const counters = () => ({
   lost: 0,
 })
 export interface World {
-  version: 3
+  version: 4
+  economy: ReturnType<typeof economy>
   archive: Map<number, Person>
   trips: Journey[]
   totals: ReturnType<typeof counters>

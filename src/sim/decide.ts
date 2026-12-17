@@ -1,3 +1,5 @@
+import { count, bay } from './economy/ledger'
+import { contract, unload } from './economy/work'
 import { quality, adult } from './life'
 import { dependents } from './households'
 import { services, type Services } from './vocations'
@@ -28,6 +30,8 @@ import type { Index } from './paths'
 import { hash } from './map'
 
 export const workJob: Partial<Record<Action, number>> = {
+  plow: 0,
+  water: 0,
   sow: 0,
   herb: 6,
   prepare: DOCTOR,
@@ -46,6 +50,9 @@ export const workJob: Partial<Record<Action, number>> = {
   masonry: 9,
 }
 const effort: Record<Action, number> = {
+  contract: 10,
+  plow: 14,
+  water: 11,
   idle: 14,
   play: 48,
   chat: 54,
@@ -150,6 +157,7 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
     store = hall(n)
   if (ix.owner[atCell(a)] !== a.nation)
     return makeTask(w, a, 'back', store, store, 'Границы изменились. Ищу обход к складу.')
+  if (a.freight) return unload(w, a)
   if (a.load) {
     const unload = a.resource === 'herb' && d.clinic >= 0 ? d.clinic : store
     return makeTask(
@@ -382,7 +390,12 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
         (needHomes || (b.kind === 'farm' && urgency) ? 111 : 84) +
         (a.home < 0 && needHomes ? 17 : 0)
       if (missing) {
-        if (n[missing] > 0)
+        if (
+          n[missing] > 0 ||
+          (missing === 'stone' &&
+            (count(w.economy.towns[n.id].public, 'blocks') ||
+              count(w.economy.towns[n.id].public, 'brick')))
+        )
           score(
             'take',
             priority - ix.depth[i] * 0.4,
@@ -407,7 +420,7 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
     }
     for (const kind of ['crop', 'herb', 'berry', 'fish', 'tree', 'rock', 'ore'] as SourceKind[]) {
       const k = product[kind]
-      if (!need.needs[k]) continue
+      if (!need.needs[k] || n[k] + need.inTransit[k] >= bay[k]) continue
       const deficit = 1 - (n[k] + need.inTransit[k]) / need.needs[k]
       if (deficit <= 0 && kind !== 'crop') continue
       let priority = 28 + deficit * (a.trait === 3 ? 60 : 47)
@@ -418,8 +431,23 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
         const src = w.sources.get(i)
         if (!src || src.kind !== kind || w.locks.has(i)) continue
         if (!src.amount) {
-          if (kind === 'crop' && src.ready < 0 && deficit > -0.15)
-            score('sow', priority + 6, i, at, 'Поле свободно, пора сеять зерно.', true)
+          if (kind === 'crop') {
+            const plot = ix.buildingAt.get(i)?.plot,
+              e = w.economy.towns[n.id]
+            if (deficit > 0 && plot && src.ready >= 0 && plot.water < 3)
+              score('water', priority + 18, i, at, 'Всходам нужна вода.', true)
+            if (plot && src.ready < 0 && deficit > -0.15 && e.temp > 0 && plot.seeds)
+              score(
+                plot.prep ? 'sow' : 'plow',
+                priority + 6,
+                i,
+                at,
+                plot.prep
+                  ? 'Подберу культуру с учётом погоды и цен.'
+                  : 'Рыхлю почву перед посевом.',
+                true,
+              )
+          }
           continue
         }
         if (kind === 'fish' && src.amount <= 2 && !urgency) continue
@@ -442,6 +470,10 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
       }
     }
   }
+  if (!child) {
+    const offer = contract(w, a, best)
+    if (offer) return offer
+  }
   if (choice) return choice
   const places = d.open.length ? d.open : d.tiles
   const at = places[Math.floor(hash(a.id, w.tick, w.seed) * Math.min(places.length, 55))]
@@ -457,5 +489,5 @@ export function choose(w: World, a: Person, ix: Index, need: Demand): Task {
 export function professionAfter(a: Person, task: Task) {
   if (a.job === CHILD) return CHILD
   if (task.action === 'walk') return UNEMPLOYED
-  return workJob[task.action] ?? a.job
+  return task.order?.job ?? workJob[task.action] ?? a.job
 }

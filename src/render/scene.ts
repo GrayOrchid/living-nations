@@ -1,3 +1,5 @@
+import { plotKey, plotArt, transport } from './economyArt'
+import { catalog } from '../sim/economy/catalog'
 import { phase } from '../sim/life'
 import { Application, Container, Sprite, Texture, TextureSource } from 'pixi.js'
 import {
@@ -57,6 +59,9 @@ export class Scene {
   private lastNature = -1
   private lastGrowth = -1
   private lastCount = -1
+  trade = false
+  private lines = new Container()
+  private roads = new Container()
   private trail = new Container()
   private borders = new Sprite()
   private actors = new Container()
@@ -101,9 +106,11 @@ export class Scene {
     this.stage.addChild(
       this.ground,
       this.trees,
+      this.roads,
       this.borders,
       this.effects,
       this.nature,
+      this.lines,
       this.trail,
       this.actors,
       this.marker,
@@ -287,7 +294,12 @@ export class Scene {
       } else if (b.kind === 'farm') {
         const crop = w.sources.get(cell(b.x, b.y))
         const level = crop ? stage(crop, w.tick) : 0
-        s.texture = this.cached('field' + level, () => fieldArt(level))
+        const frame = Math.floor(this.animation / 660) % 2
+        s.texture = b.plot
+          ? this.cached('plot' + plotKey(b.plot, level, frame), () =>
+              plotArt(b.plot!, level, frame),
+            )
+          : this.cached('field' + level, () => fieldArt(level))
       } else {
         s.texture = this.cached(b.kind + col, () => buildingArt(b.kind, col))
         if (b.kind === 'mill') {
@@ -296,6 +308,35 @@ export class Scene {
         }
       }
     }
+  }
+  private links(w: World) {
+    let r = 0,
+      d = 0
+    function mark(layer: Container, j: number, i: number, size: number, color: string) {
+      let dot = layer.children[j] as Sprite
+      if (!dot) {
+        dot = new Sprite(Texture.WHITE)
+        dot.anchor.set(0.5)
+        layer.addChild(dot)
+      }
+      dot.width = dot.height = size
+      dot.tint = color
+      dot.visible = true
+      dot.position.set(px(i % W), px(Math.floor(i / W)))
+    }
+    for (const e of w.economy.towns) {
+      for (const i of e.roads) if (!water(w.tiles[i])) mark(this.roads, r++, i, T, '#ceaa69')
+      if (this.trade)
+        for (const l of e.links)
+          if (!l.broken) {
+            for (const i of l.path) {
+              mark(this.lines, d++, i, 7, '#373242')
+              mark(this.lines, d++, i, 4, l.sea ? '#7fefff' : '#ffe267')
+            }
+          }
+    }
+    while (r < this.roads.children.length) this.roads.children[r++].visible = false
+    while (d < this.lines.children.length) this.lines.children[d++].visible = false
   }
   private showRoute(w: World) {
     const person =
@@ -332,6 +373,7 @@ export class Scene {
       w.revision,
       w.people.length,
       this.labels,
+      this.trade,
       this.bordersVisible,
       this.editing,
       this.radius,
@@ -367,6 +409,7 @@ export class Scene {
       a.alpha = Math.max(0, Math.sin(j * 23 + tm * 0.002)) * 0.75
     }
     this.buildings(w)
+    this.links(w)
     this.showRoute(w)
     const visible = new Set<number>()
     for (const a of w.people) {
@@ -382,8 +425,23 @@ export class Scene {
         work = active ? a.task.action : undefined,
         cargo = a.load ? a.resource : undefined
       const age = phase(a.age)
-      const key = [col, a.hair, a.skin, age, frame, work, cargo].join('_')
-      const t = this.cached(key, () => residentArt(col, a.hair, frame, work, cargo, a.skin, age))
+      const freight = a.freight
+      const mode =
+        freight?.ship && water(w.tiles[cell(Math.round(a.x), Math.round(a.y))])
+          ? 'ship'
+          : freight?.order.type === 'export'
+            ? 'trade'
+            : freight?.order.horse
+              ? 'cart'
+              : freight
+                ? 'box'
+                : ''
+      const shade = freight && catalog[freight.lot.k].meal ? '#f4af39' : '#bb9268'
+      const key = [col, a.hair, a.skin, age, frame, work, cargo, mode, shade].join('_')
+      const t = this.cached(key, () => {
+        const body = residentArt(col, a.hair, frame, work, cargo, a.skin, age)
+        return mode ? transport(body, mode, shade) : body
+      })
       let s = this.objects.get(a.id)
       if (!s) {
         s = new Sprite(t)

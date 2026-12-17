@@ -5,10 +5,12 @@ import { step } from '../sim/step'
 import { Scene } from '../render/scene'
 import { load, save, type Slot } from './save'
 export type Tool = 'inspect' | 'build' | 'add' | 'found' | 'paint' | 'nations'
-export type Panel = 'menu' | 'nations' | 'events' | 'selection' | 'new' | 'help' | 'load' | null
+export type Panel =
+  'economy' | 'menu' | 'nations' | 'events' | 'selection' | 'new' | 'help' | 'load' | null
 export class Game {
   world = createWorld()
   view = new Scene()
+  market = 0
   cardTab = 0
   followId = 0
   speed = 1

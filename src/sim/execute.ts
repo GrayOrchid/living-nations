@@ -1,3 +1,8 @@
+import { complete } from './economy/work'
+import { barter, publicJob } from './economy/market'
+import { inherit, remove, take, stow, count } from './economy/ledger'
+import { seed, marketMeal, initPlot, tend, harvest } from './economy/farming'
+import { voyage } from './economy/trade'
 import { archive, directory, invalidate, practice, quality } from './life'
 import { needs } from './wellbeing'
 import { finishLife } from './vocations'
@@ -17,7 +22,7 @@ import {
   type Task,
 } from './model'
 import { indexFor, route, returnRoute, type Index } from './paths'
-import { plant, takeFromSource } from './resources'
+import { takeFromSource } from './resources'
 import {
   atCell,
   choose,
@@ -52,6 +57,10 @@ function assign(w: World, ix: Index, a: Person, t: Task) {
   if (t.lock) w.locks.set(t.target, a.id)
   a.route = steps
   a.task = t
+  if (t.order && t.lock) {
+    const e = w.economy.towns[a.nation]
+    e.orders = e.orders.filter((o) => o.at !== t.target)
+  }
   a.job = professionAfter(a, t)
 }
 function finish(w: World, ix: Index, a: Person, n: Nation) {
@@ -65,7 +74,11 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
   const valid = !t.lock || w.locks.get(i) === a.id
   release(w, a)
   if (!valid || atCell(a) !== t.destination) return
+  const e = w.economy.towns[n.id]
   switch (action) {
+    case 'contract':
+      complete(w, n, a, t.order!)
+      break
     case 'idle':
       return
     case 'back':
@@ -76,7 +89,7 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
         if (!b.pantry) return
         b.pantry--
       } else {
-        if (n.food < 1) return
+        if (n.food < 1 || !marketMeal(w, n, a)) return
         n.food--
       }
       w.accounting.consumed.food++
@@ -88,12 +101,27 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
       if (a.hunger < 70) a.health = Math.min(100, a.health + (a.home < 0 ? 4 : 10))
       break
     case 'store':
-      n[a.resource] += a.load
+      barter(w, n, a)
+      if (a.crop) harvest(w, n, a)
+      stow(w, n, a.resource, a.load)
       a.load = 0
       break
     case 'take': {
       if (!b || !site || a.load || ix.owner[i] !== n.id) return
       const k = missingMaterial(b)
+      if (k === 'stone') {
+        let remaining = Math.min(BAG, costOf(b.kind).stone - site.delivered.stone)
+        for (const type of ['blocks', 'brick'] as const) {
+          const m = Math.min(remaining, count(e.public, type))
+          if (!m) continue
+          const l = take(e.public, type, m)!
+          remove(w, e, l)
+          n.stone += m
+          w.accounting.introduced.stone += m
+          w.economy.converted.stone += m
+          remaining -= m
+        }
+      }
       if (!k || !n[k]) return
       a.resource = k
       a.load = Math.min(BAG, n[k], costOf(b.kind)[k] - site.delivered[k])
@@ -124,30 +152,26 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
     case 'build':
       if (!site || !b || missingMaterial(b) || site.masonry < site.delivered.stone) return
       if (site.work >= site.total) {
-        for (const k of goods) w.accounting.used[k] += site.delivered[k]
+        for (const k of goods) {
+          w.accounting.used[k] += site.delivered[k]
+          e.used[k] += site.delivered[k]
+        }
         b.built = w.tick
         delete b.site
         w.revision++
         if (b.kind === 'farm') {
+          initPlot(b)
           w.sources.set(i, { kind: 'crop', amount: 0, capacity: 4, since: -1, ready: -1 })
           w.natureRevision++
         }
         event(w, n, 'Постройка завершена · ' + buildings[b.kind].name)
       }
       break
+    case 'plow':
+    case 'water':
     case 'sow':
-      if (!b || b.site || b.kind !== 'farm' || !src || src.ready >= 0 || src.amount) return
-      // The plot retains seed grain between harvests. The mill improves usable yield.
-      plant(
-        w,
-        i,
-        Math.min(
-          BAG,
-          (w.buildings.some((o) => o.nation === n.id && !o.site && o.kind === 'mill') ? 5 : 4) +
-            Math.floor(n.science / 65) +
-            Math.floor(n.expertise[0] / 75),
-        ),
-      )
+      if (!b?.plot || !src) return
+      tend(w, n, b, a, action)
       break
     case 'provision':
       if (!finishLife(w, a, n, t, ix)) return
@@ -178,10 +202,15 @@ function finish(w: World, ix: Index, a: Person, n: Nation) {
       a.resource = product[action]
       a.load = takeFromSource(w, i, src, limit)
       n.output += a.load
+      const k = action === 'crop' && b?.plot ? b.plot.crop : a.resource
+      e.made[k] += a.load
+      e.flow.value += a.load * e.prices[k]
+      if (action === 'crop' && b?.plot) seed(b, a, w)
       break
     }
   }
   a.completed++
+  if (job !== undefined) publicJob(w, n, a, job)
   if (job !== undefined) practice(w, a, job, action === 'take' ? 0.5 : 1)
 }
 
@@ -214,16 +243,25 @@ export function tickResidents(w: World, ix: Index) {
       w.accounting.removed[a.resource] += a.load
       w.accounting.lostCargo[a.resource] += a.load
       a.load = 0
+      inherit(w, a)
       archive(w, a, n)
       deaths = true
       continue
     }
     if (a.trip) continue
+    if (a.freight?.order.type === 'export') {
+      voyage(w, n, a)
+      continue
+    }
     if (a.condition && ['tree', 'ore', 'rock', 'masonry', 'build'].includes(a.task.action))
       release(w, a)
     const task = a.task
     if (a.route.length) {
+      if (a.freight) a.freight.travel++
+      const road = (a.freight || a.load) && w.economy.towns[n.id].roads.has(a.route.at(-1)!)
       move(a)
+      if (!a.freight && !a.load) continue
+      if (a.route.length && (road || a.freight?.order.horse)) move(a)
       continue
     }
     if (task.remaining > 0) {
@@ -253,7 +291,7 @@ export function tickResidents(w: World, ix: Index) {
       continue
     }
     // Stagger decisions over eight simulation steps, including after a reload.
-    if ((w.tick + a.id) % 8 !== 0 && a.load === 0) continue
+    if ((w.tick + a.id) % 8 !== 0 && a.load === 0 && !a.freight) continue
     let info = needsByTown.get(a.nation)
     if (!info) {
       info = demand(w, ix, n.id, directory(w).towns[n.id])

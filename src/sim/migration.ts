@@ -1,3 +1,4 @@
+import { stow } from './economy/ledger'
 import {
   DAY,
   YEAR,
@@ -48,7 +49,11 @@ function prospect(w: World, n: Nation) {
   const food = n.food / Math.max(1, pop)
   const jobs = d.sites.length * 5 + (food < 4 ? 4 : 0)
   const score =
-    Math.min(6, food) * 3 + Math.min(room, 5) * 2 + n.safety * 0.24 + (d.clinic >= 0 ? 6 : 0)
+    Math.min(6, food) * 3 -
+    w.economy.towns[n.id].rates[0] * 0.22 +
+    Math.min(room, 5) * 2 +
+    n.safety * 0.24 +
+    (d.clinic >= 0 ? 6 : 0)
   return { n, d, pop, room, food, jobs, score }
 }
 type Prospect = ReturnType<typeof prospect>
@@ -78,7 +83,7 @@ function plan(w: World, group: Person[], goal: number, to: number, why: string) 
   const town = w.nations[group[0].nation],
     store = hall(town)
   const ix = indexFor(w)
-  if (group.some((a) => a.load || a.trip || ix.owner[atCell(a)] !== town.id)) return
+  if (group.some((a) => a.load || a.freight || a.trip || ix.owner[atCell(a)] !== town.id)) return
   const id = w.serial++
   const cargo: Good[] = group.map(() => 'food')
   if (to < 0) {
@@ -271,7 +276,7 @@ export function tickTrips(w: World) {
     if (t.to < 0) w.totals.founded++
     if (people.length > 1) w.totals.familyMoves++
     for (const a of people) {
-      dest[a.resource] += a.load
+      stow(w, dest, a.resource, a.load)
       a.load = 0
       a.trip = 0
       a.completed++

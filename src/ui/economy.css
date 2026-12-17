@@ -1,0 +1,212 @@
+.side.economy {
+  width: min(452px, 100% - var(--side) * 2);
+  font-variant-numeric: tabular-nums;
+}
+.economy-head,
+.econ-title,
+.economy .auto,
+.economy .policy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.economy-head {
+  justify-content: space-between;
+  font-weight: 800;
+  color: #b9c9de;
+}
+.economy select,
+.industry {
+  color: #f9e3af;
+  font: inherit;
+  font-weight: 800;
+  background: #152439;
+  border: 1px solid #536780;
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+.econ-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 14px 0 18px;
+}
+.econ-tabs button {
+  font: inherit;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 7px 9px;
+  background: #344960;
+  color: #deebfd;
+}
+.econ-tabs button[aria-selected='true'] {
+  color: #252935;
+  background: var(--gold);
+  box-shadow: inset 0 -3px #ce8839;
+}
+.econ-title {
+  font-size: 16px;
+  font-weight: 900;
+  margin-bottom: 10px;
+}
+.econ-title small {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--gold);
+}
+.economy table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 12px 0;
+}
+.economy td,
+.economy th {
+  padding: 7px 3px;
+  text-align: right;
+  border-bottom: 1px solid #ffffff15;
+}
+.economy td:first-child,
+.economy th:first-child {
+  text-align: left;
+}
+.economy th {
+  font-size: 12px;
+  color: #a8bed6;
+}
+.economy td:last-child {
+  color: var(--gold);
+  font-weight: 900;
+}
+.economy td button {
+  font: inherit;
+  color: #dcf4ff;
+  font-weight: 800;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  background: #142339;
+  border: 1px solid #3c526a;
+  border-radius: 8px;
+  padding: 9px 10px;
+}
+.metric span,
+.lot small {
+  font-size: 12px;
+  color: #b7cde2;
+  font-weight: 700;
+}
+.metric b {
+  font-size: 20px;
+  line-height: 1.2;
+  color: #fff4d2;
+}
+.metric small {
+  font-size: 11px;
+  color: #88dabc;
+}
+.metric svg {
+  width: 100%;
+  height: 44px;
+}
+.economy .policy {
+  flex-wrap: wrap;
+  margin: 15px 0;
+  font-weight: 800;
+}
+.policy b,
+.lot b {
+  margin-left: auto;
+  color: var(--gold);
+}
+.policy input {
+  flex-basis: 100%;
+  width: 100%;
+  height: 21px;
+  touch-action: pan-y;
+}
+.economy input {
+  accent-color: #ffc863;
+}
+.economy .auto {
+  cursor: pointer;
+}
+.auto input {
+  width: 19px;
+  height: 19px;
+}
+.economy details,
+.enterprise details,
+.lot {
+  background: #19283e;
+  border-radius: 8px;
+  margin: 6px 0;
+  padding: 10px;
+}
+.side summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+.lot small {
+  display: block;
+}
+.economy .warning {
+  color: #ffb389;
+}
+.editor select.industry {
+  width: 100%;
+  margin-top: 7px;
+  font-size: 13px;
+}
+@media (max-width: 580px) {
+  .side.economy {
+    max-height: min(72dvh, 100% - var(--dock) - var(--bottom) - var(--top) - 65px);
+    padding: 13px;
+  }
+  .econ-tabs button {
+    font-size: 11px;
+    padding: 7px;
+  }
+  .metric {
+    padding: 8px;
+  }
+  .economy table {
+    font-size: 12px;
+  }
+  .economy .row {
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .econ-tabs button {
+    font-size: 10px;
+    padding: 6px 5px;
+  }
+  .system button {
+    width: 30px;
+  }
+  .brand {
+    font-size: 19px;
+  }
+}
+@media (max-width: 350px) {
+  .top .brand {
+    font-size: 18px;
+    padding-inline: 5px;
+  }
+  .top .brand img {
+    width: 24px;
+  }
+  .top .system button {
+    width: 30px;
+  }
+}

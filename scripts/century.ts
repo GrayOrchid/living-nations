@@ -21,6 +21,7 @@ let stall = 0,
   peakRSS = 0,
   family = 0,
   checks = 0,
+  shipmentSteps = 0,
   checkpoint = 0
 const mb = (v: number) => +(v / 1048576).toFixed(2)
 global.gc?.()
@@ -51,7 +52,19 @@ for (let t = 1; t <= YEAR * 100; t++) {
       return { a, x: a.x, y: a.y }
     }),
   )
+  const loads = w.people
+    .filter((a) => a.freight)
+    .map((a) => ({
+      a,
+      x: a.x,
+      y: a.y,
+      limit: a.freight!.ship ? 0.521 : a.freight!.order.type === 'export' ? 0.481 : 0.315,
+    }))
   step(w)
+  for (const { a, x, y, limit } of loads) {
+    assert.ok(Math.hypot(a.x - x, a.y - y) <= limit, 'cargo teleport at ' + t)
+    shipmentSteps++
+  }
   for (const { a, x, y } of travelers) {
     assert.ok(Math.hypot(a.x - x, a.y - y) <= 0.158, 'teleport')
     checks++
@@ -74,7 +87,10 @@ for (let t = 1; t <= YEAR * 100; t++) {
   for (const k of goods)
     assert.equal(
       supply[k] + w.accounting.used[k] + w.accounting.consumed[k],
-      firstStock[k] + w.accounting.harvested[k] - w.accounting.lostCargo[k],
+      firstStock[k] +
+        w.economy.converted[k] +
+        w.accounting.harvested[k] -
+        w.accounting.lostCargo[k],
       'transfer ' + k,
     )
   assert.equal(w.people.length, initial + w.totals.births - w.totals.deaths)
@@ -109,6 +125,14 @@ for (let t = 1; t <= YEAR * 100; t++) {
       w.nations.length,
     )
 }
+for (const k of Object.keys(w.economy.created) as (keyof typeof w.economy.created)[]) {
+  assert.equal(
+    w.economy.towns.reduce((s, d) => s + d.bought[k] - d.sold[k], 0),
+    0,
+    'trade flow ' + k,
+  )
+}
+assert.ok(shipmentSteps > 0)
 const seconds = (performance.now() - start) / 1000
 global.gc?.()
 const heap = process.memoryUsage().heapUsed
@@ -138,7 +162,23 @@ console.log(
       {} as Record<string, number>,
     ),
     nations: w.nations.map((n) => [n.name, stats(w, n).pop, n.food]),
+    economics: w.economy.towns.map((e) => ({
+      traded: e.sold,
+      imported: e.bought,
+      waste: e.waste,
+      deals: e.links.reduce((sum, l) => sum + l.deals, 0),
+      made: e.made,
+      barter: e.barters,
+      ships: e.seaDeals,
+      links: e.links.map((l) => l.deals),
+      bankrupt: e.bankruptcies,
+      delivered: e.delivered,
+      herd: [e.animalBirths, e.animalDeaths],
+    })),
+    money: w.economy.issued,
+    transfers: w.economy.transfers,
     stallDays: stall / DAY,
+    shipmentSteps,
     checks,
     checkpoint,
     startMiB: mb(startHeap),
